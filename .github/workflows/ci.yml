@@ -21,3 +21,11 @@ jobs:
         run: go test ./...
       - name: vectors
         run: go run ./cmd/taskchain vectors
+
+  second-reader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: independent python reader (encoding vectors)
+        working-directory: readers/py
+        run: python3 -m tc_reader vectors ../../testdata/vectors
