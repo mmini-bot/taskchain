@@ -81,7 +81,8 @@ type Trust struct {
 	PlaceSet    bool
 }
 
-// Load reads a trust directory. A missing directory is an empty trust set.
+// Load reads a trust directory. A missing path is an I/O error (7.4); an
+// existing empty directory is an empty trust set.
 func Load(dir string) (*Trust, error) {
 	t := &Trust{
 		Assertions: map[[32]byte]*Entry{},
@@ -89,9 +90,6 @@ func Load(dir string) (*Trust, error) {
 	}
 	info, err := os.Stat(dir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return t, nil
-		}
 		return nil, err
 	}
 	if !info.IsDir() {

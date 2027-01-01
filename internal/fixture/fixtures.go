@@ -103,21 +103,34 @@ func acceptCondV1() []record.AcceptanceCondition {
 	return []record.AcceptanceCondition{{Name: "c1", Value: []byte("v1"), Mark: 2}}
 }
 
-func disclosures(discMat [32]byte, issuer, receiver [32]byte) []record.Disclosure {
+func disclosures(discMat [32]byte, keys [][32]byte) []record.Disclosure {
 	return []record.Disclosure{{
 		Material: discMat,
 		Level:    1,
-		Keys:     [][32]byte{issuer, receiver},
+		Keys:     keys,
 	}}
 }
 
-func limits(discMat [32]byte, issuer, receiver [32]byte) record.Limits {
+func limits(discMat [32]byte, keys [][32]byte) record.Limits {
 	return record.Limits{
 		Effort:     record.Effort{Amount: 10, Unit: 1, IncludesChecking: 1},
 		Time:       record.TimeLimit{Kind: 1, Value: "event"},
-		Disclosure: disclosures(discMat, issuer, receiver),
+		Disclosure: disclosures(discMat, keys),
 		Loss:       []byte("loss"),
 	}
+}
+
+// termsLimits builds the limits of a terms envelope. DESIGN.md 3.3 (terms 13)
+// requires disclosure keys to be empty there: each offer's declaration names
+// its issuer and receiver.
+func termsLimits(discMat [32]byte) record.Limits {
+	return limits(discMat, nil)
+}
+
+// offerLimits builds offer-terms limits with the issuer and receiver as the
+// explicit disclosure keys (DESIGN.md 5.3 / 3.3 offer-terms 7).
+func offerLimits(discMat [32]byte, issuer, receiver [32]byte) record.Limits {
+	return limits(discMat, [][32]byte{issuer, receiver})
 }
 
 func declarations() record.Declarations {
@@ -125,7 +138,7 @@ func declarations() record.Declarations {
 }
 
 func g1Terms(b *Builder, label, id string, stages []record.Stage, points []record.Point,
-	policies []record.Policy, discMat [32]byte, issuer, receiver [32]byte) record.Terms {
+	policies []record.Policy, discMat [32]byte) record.Terms {
 	return record.Terms{
 		Identifier:       id,
 		Salt:             b.Salt(label, "terms"),
@@ -140,7 +153,7 @@ func g1Terms(b *Builder, label, id string, stages []record.Stage, points []recor
 		Policies:         policies,
 		Envelope: &record.Envelope{
 			Declarations: declarations(),
-			Limits:       limits(discMat, issuer, receiver),
+			Limits:       termsLimits(discMat),
 		},
 		RefusalAllowance: 0,
 		Dispute:          "none",
@@ -156,7 +169,7 @@ func offerTerms(b *Builder, label, role string, points []record.Point, discMat [
 		Role:         role,
 		Points:       points,
 		Declarations: declarations(),
-		Limits:       limits(discMat, issuer, receiver),
+		Limits:       offerLimits(discMat, issuer, receiver),
 		Exposed:      []record.Exposed{{Data: dataDigest, Level: exposedLevel}},
 		End:          "end",
 		Dispute:      "none",

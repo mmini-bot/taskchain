@@ -170,7 +170,8 @@ func usedReasonCodes(t *testing.T) map[string]bool {
 		add("report" + s)
 	}
 	afterClosureTypes := []string{"offer", "acceptance", "refusal", "release-request", "release", "completion", "report", "closure"}
-	crossItemTypes := []string{"offer", "acceptance", "refusal", "release-request", "release", "completion", "report", "binding", "grant", "withdrawal", "assertion"}
+	crossItemTypes := []string{"origin", "offer", "acceptance", "refusal", "release-request", "release", "completion", "report", "closure", "binding", "grant", "withdrawal", "assertion"}
+	historyMissingTypes := []string{"origin", "offer", "acceptance", "refusal", "release-request", "release", "completion", "report", "closure", "binding", "grant", "withdrawal", "assertion"}
 	for _, s := range checkLits.slash["evalValidity"] {
 		switch s {
 		case "/after-closure":
@@ -179,6 +180,10 @@ func usedReasonCodes(t *testing.T) map[string]bool {
 			}
 		case "/cross-item":
 			for _, typ := range crossItemTypes {
+				add(typ + s)
+			}
+		case "/history-missing":
+			for _, typ := range historyMissingTypes {
 				add(typ + s)
 			}
 		case "/unknown-type":

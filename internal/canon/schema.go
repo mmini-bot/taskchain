@@ -26,15 +26,22 @@ type Spec struct {
 
 	// List fields: ListSet orders and deduplicates elements; ElemKind is the
 	// required kind of every element; ElemStruct validates struct elements;
-	// MinItems and MaxItems bound the element count.
-	ListSet    bool
-	ElemKind   Kind
-	ElemStruct []Spec
-	MinItems   int
-	MaxItems   int
+	// MinItems and MaxItems bound the element count. MaxItems only applies
+	// when MaxItemsSet is true (or MaxItems is greater than zero, for
+	// compatibility with callers that use 0 as "unbounded").
+	ListSet     bool
+	ElemKind    Kind
+	ElemStruct  []Spec
+	MinItems    int
+	MaxItems    int
+	MaxItemsSet bool
 
 	// Struct fields: Struct lists the nested field specs.
 	Struct []Spec
+
+	// AllowAnyKind accepts any non-absent value kind (used for optional
+	// fields whose schema kind is not fixed in v1).
+	AllowAnyKind bool
 }
 
 // DecodeWithSchema decodes data as a bare top-level sequence and validates it
@@ -50,25 +57,33 @@ func DecodeWithSchema(data []byte, specs []Spec) ([]Field, error) {
 	return fields, nil
 }
 
-// ValidateFields validates decoded (or constructed) fields against specs.
-// endOffset is the offset reported for a missing field after the last field.
+// ValidateFields validates decoded (or constructed) fields against specs and
+// returns the first error by lowest offset, then lowest code. endOffset is the
+// offset reported for a missing field after the last field.
 func ValidateFields(fields []Field, specs []Spec, endOffset int) error {
+	return FirstError(ValidateFieldsErrors(fields, specs, endOffset))
+}
+
+// ValidateFieldsErrors returns every schema error found while validating
+// fields against specs. Callers that also perform semantic checks can merge
+// these with their own diagnostics and select the lowest offset, then code.
+func ValidateFieldsErrors(fields []Field, specs []Spec, endOffset int) []error {
+	var errs []error
 	specByTag := make(map[byte]*Spec, len(specs))
 	for i := range specs {
 		specByTag[specs[i].Tag] = &specs[i]
 	}
 	for _, f := range fields {
 		if _, ok := specByTag[f.Tag]; !ok {
-			return errAt("F05", f.off, fmt.Sprintf("unknown tag %d", f.Tag))
+			errs = append(errs, errAt("F05", f.off, fmt.Sprintf("unknown tag %d", f.Tag)))
 		}
 	}
 	// Check tag order for constructed fields too.
 	for i := 1; i < len(fields); i++ {
 		if fields[i].Tag == fields[i-1].Tag {
-			return errAt("F07", fields[i].off, fmt.Sprintf("repeated tag %d", fields[i].Tag))
-		}
-		if fields[i].Tag < fields[i-1].Tag {
-			return errAt("F08", fields[i].off, fmt.Sprintf("misordered tag %d", fields[i].Tag))
+			errs = append(errs, errAt("F07", fields[i].off, fmt.Sprintf("repeated tag %d", fields[i].Tag)))
+		} else if fields[i].Tag < fields[i-1].Tag {
+			errs = append(errs, errAt("F08", fields[i].off, fmt.Sprintf("misordered tag %d", fields[i].Tag)))
 		}
 	}
 	for i := range specs {
@@ -88,39 +103,57 @@ func ValidateFields(fields []Field, specs []Spec, endOffset int) error {
 					break
 				}
 			}
-			return errAt("F06", off, fmt.Sprintf("missing tag %d (%s)", sp.Tag, sp.Name))
+			errs = append(errs, errAt("F06", off, fmt.Sprintf("missing tag %d (%s)", sp.Tag, sp.Name)))
+			continue
 		}
-		if err := validateField(f, sp); err != nil {
-			return err
-		}
+		errs = append(errs, validateFieldErrors(f, sp)...)
 	}
-	return nil
+	return errs
 }
 
-func validateField(f *Field, sp *Spec) error {
+// FirstError selects the lowest offset, then the lowest code, from errs.
+func FirstError(errs []error) error {
+	var best *Error
+	for _, err := range errs {
+		e, ok := err.(*Error)
+		if !ok || e == nil {
+			continue
+		}
+		if best == nil || e.Offset < best.Offset || (e.Offset == best.Offset && e.Code < best.Code) {
+			best = e
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return best
+}
+
+func validateFieldErrors(f *Field, sp *Spec) []error {
 	if f.Kind == KindAbsent {
 		if !sp.Optional {
-			return errAt("F09", f.off, fmt.Sprintf("required field %d (%s) is absent", f.Tag, sp.Name))
-		}
-		if sp.Kind == KindAbsent {
-			return nil
+			return []error{errAt("F09", f.off, fmt.Sprintf("required field %d (%s) is absent", f.Tag, sp.Name))}
 		}
 		return nil
 	}
 	if sp.Kind == KindAbsent {
-		return errAt("F09", f.off, fmt.Sprintf("field %d (%s) must be absent", f.Tag, sp.Name))
+		return []error{errAt("F09", f.off, fmt.Sprintf("field %d (%s) must be absent", f.Tag, sp.Name))}
+	}
+	if sp.AllowAnyKind {
+		return nil
 	}
 	if f.Kind != sp.Kind {
-		return errAt("F09", f.off, fmt.Sprintf("field %d (%s): wrong kind", f.Tag, sp.Name))
+		return []error{errAt("F09", f.off, fmt.Sprintf("field %d (%s): wrong kind", f.Tag, sp.Name))}
 	}
+	var errs []error
 	switch sp.Kind {
 	case KindUint:
 		if sp.HasRange && (f.Uint < sp.Min || f.Uint > sp.Max) {
-			return errAt("F11", f.off, fmt.Sprintf("field %d (%s) out of range", f.Tag, sp.Name))
+			errs = append(errs, errAt("F11", f.off, fmt.Sprintf("field %d (%s) out of range", f.Tag, sp.Name)))
 		}
 	case KindEnum:
 		if len(sp.Enum) > 0 && !containsByte(sp.Enum, f.Enum) {
-			return errAt("F11", f.off, fmt.Sprintf("field %d (%s): enum value %d out of range", f.Tag, sp.Name, f.Enum))
+			errs = append(errs, errAt("F11", f.off, fmt.Sprintf("field %d (%s): enum value %d out of range", f.Tag, sp.Name, f.Enum)))
 		}
 	case KindList:
 		elemKind := sp.ElemKind
@@ -128,44 +161,43 @@ func validateField(f *Field, sp *Spec) error {
 			elemKind = KindStruct
 		}
 		if len(f.Elems) < sp.MinItems {
-			return errAt("F11", f.off, fmt.Sprintf("field %d (%s): too few list elements", f.Tag, sp.Name))
+			errs = append(errs, errAt("F11", f.off, fmt.Sprintf("field %d (%s): too few list elements", f.Tag, sp.Name)))
 		}
-		if sp.MaxItems > 0 && len(f.Elems) > sp.MaxItems {
-			return errAt("F11", f.off, fmt.Sprintf("field %d (%s): too many list elements", f.Tag, sp.Name))
+		if (sp.MaxItemsSet || sp.MaxItems > 0) && len(f.Elems) > sp.MaxItems {
+			errs = append(errs, errAt("F11", f.off, fmt.Sprintf("field %d (%s): too many list elements", f.Tag, sp.Name)))
 		}
 		var prev []byte
 		for i := range f.Elems {
 			e := &f.Elems[i]
 			if e.Tag != 0 {
-				return errAt("F05", e.off, fmt.Sprintf("list element tag %d is not 0", e.Tag))
+				errs = append(errs, errAt("F05", e.off, fmt.Sprintf("list element tag %d is not 0", e.Tag)))
 			}
 			if e.Kind != elemKind {
-				return errAt("F09", e.off, fmt.Sprintf("field %d (%s): wrong list element kind", f.Tag, sp.Name))
+				errs = append(errs, errAt("F09", e.off, fmt.Sprintf("field %d (%s): wrong list element kind", f.Tag, sp.Name)))
+				continue
 			}
 			if sp.ListSet {
 				enc, err := encodeValue(*e, 1)
 				if err != nil {
-					return err
-				}
-				if i > 0 {
-					cmp := bytes.Compare(enc, prev)
-					if cmp == 0 {
-						return errAt("F12", e.off, fmt.Sprintf("field %d (%s): duplicate set element", f.Tag, sp.Name))
+					errs = append(errs, err)
+				} else {
+					if i > 0 && prev != nil {
+						cmp := bytes.Compare(enc, prev)
+						if cmp == 0 {
+							errs = append(errs, errAt("F12", e.off, fmt.Sprintf("field %d (%s): duplicate set element", f.Tag, sp.Name)))
+						} else if cmp < 0 {
+							errs = append(errs, errAt("F12", e.off, fmt.Sprintf("field %d (%s): set elements out of order", f.Tag, sp.Name)))
+						}
 					}
-					if cmp < 0 {
-						return errAt("F12", e.off, fmt.Sprintf("field %d (%s): set elements out of order", f.Tag, sp.Name))
-					}
+					prev = enc
 				}
-				prev = enc
 			}
 			if elemKind == KindStruct && sp.ElemStruct != nil {
 				end := e.end
 				if end == 0 {
 					end = e.off
 				}
-				if err := ValidateFields(e.Fields, sp.ElemStruct, end); err != nil {
-					return err
-				}
+				errs = append(errs, ValidateFieldsErrors(e.Fields, sp.ElemStruct, end)...)
 			}
 		}
 	case KindStruct:
@@ -173,14 +205,12 @@ func validateField(f *Field, sp *Spec) error {
 		if end == 0 {
 			end = f.off
 		}
-		if err := ValidateFields(f.Fields, sp.Struct, end); err != nil {
-			return err
-		}
+		errs = append(errs, ValidateFieldsErrors(f.Fields, sp.Struct, end)...)
 	}
 	if sp.FixedLen > 0 && sp.Kind == KindBytes && len(f.Bytes) != sp.FixedLen {
-		return errAt("F11", f.off, fmt.Sprintf("field %d (%s): length must be %d", f.Tag, sp.Name, sp.FixedLen))
+		errs = append(errs, errAt("F11", f.off, fmt.Sprintf("field %d (%s): length must be %d", f.Tag, sp.Name, sp.FixedLen)))
 	}
-	return nil
+	return errs
 }
 
 func containsByte(list []byte, v byte) bool {

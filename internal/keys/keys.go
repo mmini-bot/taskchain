@@ -6,8 +6,10 @@
 //	<64 lowercase hex digits of the 32-byte Ed25519 seed>\n
 //
 // No other header, whitespace, CR, or extra line is accepted. Files are
-// written with mode 0600, and Load refuses any file with group or other
-// permission bits set.
+// written with mode 0600. Load accepts any mode at least as strict as 0600:
+// it rejects every mode with any group or other permission bit set (077
+// denied), while accepting e.g. 0600, 0400 and 0000. The owner write bit is
+// not required by Load.
 //
 // Verification rejects small-order public keys, non-canonical point
 // encodings, small-order R values, and non-canonical (S >= L) scalars.
@@ -112,15 +114,15 @@ func Save(path string, k *Key) error {
 	return os.Chmod(path, 0o600)
 }
 
-// Load reads a version-1 seed file, refusing insecure permissions or a
-// malformed format.
+// Load reads a version-1 seed file, refusing insecure permissions (any group
+// or other permission bit set) or a malformed format.
 func Load(path string) (*Key, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("keys: seed file %s has insecure mode %04o (must be 0600)", path, info.Mode().Perm())
+		return nil, fmt.Errorf("keys: seed file %s has insecure mode %04o (group/other permission bits must be clear; 0600 or stricter)", path, info.Mode().Perm())
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

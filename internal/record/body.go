@@ -95,6 +95,7 @@ type Terms struct {
 	Policies         []Policy
 	Envelope         *Envelope
 	RefusalAllowance uint64
+	Overlap          []byte // nil means absent
 	Dispute          string
 }
 
@@ -110,6 +111,7 @@ type OfferTerms struct {
 	End          string
 	Dispute      string
 	Retention    string
+	Overlap      []byte // nil means absent
 }
 
 type Window struct {
@@ -410,7 +412,18 @@ func termsFields(t Terms) ([]canon.Field, error) {
 	if t.Envelope == nil {
 		envelopeField = canon.FAbsent(13)
 	} else {
-		lf, err := limitsFields(t.Envelope.Limits)
+		lim := t.Envelope.Limits
+		if len(lim.Disclosure) > 0 {
+			// Terms-envelope disclosure keys are always empty (DESIGN.md
+			// 3.3, terms 13); each offer supplies its issuer and receiver.
+			discs := make([]Disclosure, len(lim.Disclosure))
+			for i, d := range lim.Disclosure {
+				d.Keys = nil
+				discs[i] = d
+			}
+			lim.Disclosure = discs
+		}
+		lf, err := limitsFields(lim)
 		if err != nil {
 			return nil, err
 		}
@@ -440,7 +453,7 @@ func termsFields(t Terms) ([]canon.Field, error) {
 		canon.FList(12, policiesSorted...),
 		envelopeField,
 		canon.FUint(14, t.RefusalAllowance),
-		canon.FAbsent(15),
+		optBytes(15, t.Overlap),
 		canon.FText(16, t.Dispute),
 	}, nil
 }
@@ -474,7 +487,7 @@ func offerTermsFields(ot OfferTerms) ([]canon.Field, error) {
 		canon.FText(9, ot.End),
 		canon.FText(10, ot.Dispute),
 		canon.FText(11, ot.Retention),
-		canon.FAbsent(12),
+		optBytes(12, ot.Overlap),
 	}, nil
 }
 
@@ -1017,6 +1030,7 @@ func decodeTermsFields(fields []canon.Field) Terms {
 		Policies:         decodePolicies(findField(fields, 12)),
 		Envelope:         env,
 		RefusalAllowance: findField(fields, 14).Uint,
+		Overlap:          bytesOf(findField(fields, 15)),
 		Dispute:          textOf(findField(fields, 16)),
 	}
 }
@@ -1052,6 +1066,7 @@ func decodeOfferTermsFields(fields []canon.Field) OfferTerms {
 		End:          textOf(findField(fields, 9)),
 		Dispute:      textOf(findField(fields, 10)),
 		Retention:    textOf(findField(fields, 11)),
+		Overlap:      bytesOf(findField(fields, 12)),
 	}
 }
 

@@ -106,8 +106,41 @@ func TestMinimalAndOrderingErrors(t *testing.T) {
 	}
 	// Unknown kind.
 	_, err = Decode([]byte{1, 9, 0})
-	if e, ok := err.(*Error); !ok || e.Code != "F09" {
-		t.Fatalf("unknown kind: got %v, want F09", err)
+	if e, ok := err.(*Error); !ok || e.Code != "F09" || e.Offset != 0 {
+		t.Fatalf("unknown kind: got %v, want F09 at offset 0", err)
+	}
+}
+
+func TestValidateFieldsLowestOffsetThenCode(t *testing.T) {
+	specs := []Spec{UintSpec(1, "a", false, false, 0, 0)}
+	// Field 1 is wrong kind (F09 at 0); tag 3 is unknown later (F05 at 4).
+	raw := []byte{1, 2, 1, 'x', 3, 0, 0}
+	fields, err := Decode(raw)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	err = ValidateFields(fields, specs, len(raw))
+	e, ok := err.(*Error)
+	if !ok || e.Code != "F09" || e.Offset != 0 {
+		t.Fatalf("got %v, want F09 at offset 0", err)
+	}
+	// Same offset: two errors are resolved by lowest code.
+	// Spec expects tag 1 uint; give tag 1 enum and an unknown tag? Use one
+	// field with both a missing required tag 2 at offset 4 and unknown tag 3
+	// at the same offset: F05 beats F06.
+	specs2 := []Spec{
+		UintSpec(1, "a", false, false, 0, 0),
+		TextSpec(2, "b", false),
+	}
+	raw2 := []byte{1, 3, 1, 1, 3, 0, 0}
+	fields2, err := Decode(raw2)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	err = ValidateFields(fields2, specs2, len(raw2))
+	e, ok = err.(*Error)
+	if !ok || e.Code != "F05" || e.Offset != 4 {
+		t.Fatalf("got %v, want F05 at offset 4", err)
 	}
 }
 

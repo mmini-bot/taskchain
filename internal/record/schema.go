@@ -107,16 +107,40 @@ func specDisclosure() []canon.Spec {
 	}
 }
 
+// specDisclosureEmptyKeys is disclosure inside a terms envelope, where keys
+// are always empty (DESIGN.md 3.3, terms 13 limits; each offer supplies its
+// issuer and receiver).
+func specDisclosureEmptyKeys() []canon.Spec {
+	keys := canon.ListSpec(3, "keys", false, true, canon.KindKey, 0)
+	keys.MaxItems = 0
+	keys.MaxItemsSet = true
+	return []canon.Spec{
+		canon.DigestSpec(1, "material", false),
+		canon.EnumSpec(2, "level", false, 0, 1, 2, 3),
+		keys,
+	}
+}
+
 func specLimits() []canon.Spec {
+	return specLimitsWith(specDisclosure())
+}
+
+func specTermsEnvelopeLimits() []canon.Spec {
+	return specLimitsWith(specDisclosureEmptyKeys())
+}
+
+func specLimitsWith(disclosure []canon.Spec) []canon.Spec {
 	return []canon.Spec{
 		canon.StructSpec(1, "effort", false, specEffort()),
 		canon.StructSpec(2, "time", false, specTimeLimit()),
-		canon.StructListSpec(3, "disclosure", false, true, 0, 0, specDisclosure()),
+		canon.StructListSpec(3, "disclosure", false, true, 0, 0, disclosure),
 		canon.BytesSpec(4, "loss", false),
 	}
 }
 
 func specTerms() []canon.Spec {
+	overlap := canon.BytesSpec(15, "overlap", true)
+	overlap.AllowAnyKind = true
 	stageCondition := []canon.Spec{
 		canon.TextSpec(1, "name", false),
 		canon.EnumSpec(2, "need", false, 1, 2),
@@ -137,7 +161,7 @@ func specTerms() []canon.Spec {
 	}
 	envelope := []canon.Spec{
 		canon.StructSpec(1, "declarations", false, specDeclarations()),
-		canon.StructSpec(2, "limits", false, specLimits()),
+		canon.StructSpec(2, "limits", false, specTermsEnvelopeLimits()),
 	}
 	salt := canon.BytesSpec(2, "salt", false)
 	salt.FixedLen = 16
@@ -156,12 +180,14 @@ func specTerms() []canon.Spec {
 		canon.StructListSpec(12, "policies", false, true, 0, 0, specPolicies()),
 		canon.StructSpec(13, "envelope", true, envelope),
 		canon.UintSpec(14, "refusal-allowance", false, false, 0, 0),
-		canon.AbsentSpec(15, "overlap"),
+		overlap,
 		canon.TextSpec(16, "dispute", false),
 	}
 }
 
 func specOfferTerms() []canon.Spec {
+	overlap := canon.BytesSpec(12, "overlap", true)
+	overlap.AllowAnyKind = true
 	exposed := []canon.Spec{
 		canon.DigestSpec(1, "data", false),
 		canon.EnumSpec(2, "level", false, 0, 1, 2, 3),
@@ -180,7 +206,7 @@ func specOfferTerms() []canon.Spec {
 		canon.TextSpec(9, "end", false),
 		canon.TextSpec(10, "dispute", false),
 		canon.TextSpec(11, "retention", false),
-		canon.AbsentSpec(12, "overlap"),
+		overlap,
 	}
 }
 

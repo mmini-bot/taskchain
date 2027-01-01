@@ -118,6 +118,19 @@ func TestSeedFileFormatAndPermissions(t *testing.T) {
 	if _, err := Load(path); err == nil {
 		t.Fatal("Load accepted mode 0644")
 	}
+	// Any mode with no group/other bits is accepted, including 0400.
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatalf("Load rejected mode 0400: %v", err)
+	}
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("Load accepted mode 0640")
+	}
 	// Malformed content refused.
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)

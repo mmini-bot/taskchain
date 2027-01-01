@@ -118,8 +118,12 @@ func TestLoadTrustMalformedIsF18(t *testing.T) {
 	}
 }
 
-func TestLoadMissingDirEmpty(t *testing.T) {
-	tr, err := Load(filepath.Join(t.TempDir(), "absent"))
+func TestLoadMissingDirError(t *testing.T) {
+	if _, err := Load(filepath.Join(t.TempDir(), "absent")); err == nil {
+		t.Fatal("missing trust directory must be an I/O error")
+	}
+	// An existing empty directory is an empty trust set.
+	tr, err := Load(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

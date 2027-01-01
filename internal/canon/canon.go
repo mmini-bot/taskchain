@@ -7,9 +7,17 @@
 // sequence is an implicit depth-1 struct; every struct or list value adds one
 // to the nesting depth, up to a maximum of 8.
 //
+// Lengths are unsigned LEB128. One rule applies to every LEB128 length in a
+// record, both the framing lengths (header and body length in package record)
+// and the TLV field lengths here: the encoding must be minimal and at most
+// three bytes. A non-minimal or overlong LEB128 reports F10 at its first byte.
+// Truncated framing lengths report F02 (header) or F03 (signature/body), and
+// out-of-range or overrunning framing lengths report F02 or F03 respectively.
+//
 // Decoding is strict: every value is parsed, validated, re-encoded and
 // compared byte-for-byte with the input. Errors carry the format codes of
-// DESIGN.md 3.10 and a byte offset into the input.
+// DESIGN.md 3.10 and a byte offset into the input. When several errors are
+// present, the reported error is the lowest offset, then the lowest code.
 package canon
 
 import (
@@ -329,7 +337,7 @@ func parseField(data []byte, pos, end, depth int) (Field, int, error) {
 	kindByte := data[pos]
 	pos++
 	if kindByte > byte(KindStruct) {
-		return Field{}, 0, errAt("F09", fStart+1, fmt.Sprintf("unknown kind %d", kindByte))
+		return Field{}, 0, errAt("F09", fStart, fmt.Sprintf("unknown kind %d", kindByte))
 	}
 	length, n, err := readVarint(data, pos, end)
 	if err != nil {

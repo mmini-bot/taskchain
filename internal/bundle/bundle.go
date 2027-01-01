@@ -114,7 +114,7 @@ func sortDiagnostics(ds []Diagnostic) {
 }
 
 func (b *Bundle) addFile(rel string, data []byte) {
-	rec, err := record.Parse(data)
+	rec, err := record.ParseUnverified(data)
 	entry := &Entry{File: rel}
 	var firstErr *Diagnostic
 	parseCode := ""
@@ -126,6 +126,17 @@ func (b *Bundle) addFile(rel string, data []byte) {
 			parseCode, parseOffset = "F01", 0
 		}
 		if parseCode != "F16" {
+			// A body or framing error at a higher offset must not hide an
+			// invalid signature; recover the header and check F14 order.
+			if headerOnly, hdrOK := rebuildHeaderOnly(data); hdrOK {
+				if hrec, herr := record.ParseUnverified(headerOnly); herr == nil {
+					if verr := hrec.Verify(); verr != nil {
+						if re, ok := verr.(*record.Error); ok && re.Offset < parseOffset {
+							parseCode, parseOffset = re.Code, re.Offset
+						}
+					}
+				}
+			}
 			b.Errors = append(b.Errors, Diagnostic{Code: parseCode, File: rel, Offset: parseOffset})
 			return
 		}
@@ -135,7 +146,7 @@ func (b *Bundle) addFile(rel string, data []byte) {
 			b.Errors = append(b.Errors, Diagnostic{Code: parseCode, File: rel, Offset: parseOffset})
 			return
 		}
-		rec, err = record.Parse(headerOnly)
+		rec, err = record.ParseUnverified(headerOnly)
 		if err != nil {
 			b.Errors = append(b.Errors, Diagnostic{Code: parseCode, File: rel, Offset: parseOffset})
 			return
@@ -238,26 +249,50 @@ func readVarint(data []byte, pos int) (uint64, int, bool) {
 // diagnostics/ignored rows are returned.
 func Merge(bundles ...*Bundle) *Bundle {
 	out := &Bundle{Records: map[[32]byte]*Entry{}}
+	// Input format diagnostics not re-derived by merge are carried into the
+	// result so a format error in any input is listed (7.1, 7.4). F14/F16
+	// diagnostics attached to parsed candidates are re-expressed as merge
+	// decisions (signature selection and corrupt-body recovery) below;
+	// diagnostics for files that never became candidates (unparseable .tcr)
+	// and F15 misnamed records are preserved.
 	type copyEntry struct {
 		e *Entry
 	}
+	inputDiag := map[*Entry]Diagnostic{}
+	var carried []Diagnostic
 	byDigest := map[[32]byte][]*Entry{}
 	for _, b := range bundles {
 		if b == nil {
 			continue
 		}
+		candByFile := map[string][]*Entry{}
 		seen := map[*Entry]bool{}
 		for _, e := range b.Candidates {
 			if e == nil || e.Record == nil || seen[e] {
 				continue
 			}
 			seen[e] = true
-			if e.BodyCorrupt && !e.SigValid {
-				// Still considered for signature selection/body conflict listing.
-			}
+			candByFile[e.File] = append(candByFile[e.File], e)
 			byDigest[e.Digest] = append(byDigest[e.Digest], e)
 		}
+		for _, d := range b.Errors {
+			cands := candByFile[d.File]
+			if len(cands) > 0 {
+				if d.Code == "F14" || d.Code == "F16" {
+					// Handled by merge below via signature selection or
+					// merge/corrupt-body listing.
+					for _, e := range cands {
+						if _, ok := inputDiag[e]; !ok {
+							inputDiag[e] = d
+						}
+					}
+					continue
+				}
+			}
+			carried = append(carried, d)
+		}
 	}
+	out.Errors = append(out.Errors, carried...)
 	digests := make([][32]byte, 0, len(byDigest))
 	for d := range byDigest {
 		digests = append(digests, d)
@@ -304,6 +339,10 @@ func Merge(bundles ...*Bundle) *Bundle {
 		}
 		if len(validSig) == 0 {
 			for _, e := range copies {
+				if d, ok := inputDiag[e]; ok && d.Code != "F14" {
+					out.Errors = append(out.Errors, d)
+					continue
+				}
 				out.Errors = append(out.Errors, Diagnostic{Code: "F14", File: e.File, Offset: e.SigOffset})
 			}
 			continue
@@ -366,6 +405,16 @@ func Merge(bundles ...*Bundle) *Bundle {
 		return out.Ignored[i].Reason < out.Ignored[j].Reason
 	})
 	sortDiagnostics(out.Errors)
+	if len(out.Errors) > 1 {
+		var uniq []Diagnostic
+		for _, d := range out.Errors {
+			if len(uniq) > 0 && uniq[len(uniq)-1] == d {
+				continue
+			}
+			uniq = append(uniq, d)
+		}
+		out.Errors = uniq
+	}
 	return out
 }
 

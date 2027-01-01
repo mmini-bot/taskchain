@@ -3,6 +3,7 @@ package check
 import (
 	"bytes"
 	"sort"
+	"strings"
 
 	"github.com/mmini-bot/taskchain/internal/record"
 )
@@ -51,7 +52,10 @@ func (c *checker) processItem(it *ItemState) {
 			checks[i-1] = c.evalCheck(it, acc, i, true)
 		}
 		acc.LocalChecks = checks
-		v, class := verdictFromChecks(checks, true, c.reliedSet[d], false, deferredCheck())
+		v0, class := verdictFromChecks(checks, true, c.reliedSet[d], false, deferredCheck())
+		it.VerdictLocal[d] = v0
+		reliance := c.reliedSet[d] || c.anyHistoryCites(it, d, true)
+		v, class := verdictFromChecks(checks, true, reliance, false, deferredCheck())
 		if vr.State == Invalid && v == "accepted" {
 			v, class = "rejected", 0
 		}
@@ -90,7 +94,9 @@ func (c *checker) processItem(it *ItemState) {
 		checks[6] = c.m7ForAcceptance(it, acc)
 		checks[7] = local[7] // M-8
 		acc.Checks = checks
-		reliance := c.reliedSet[d] || c.anyHistoryCites(d)
+		v0, _ := verdictFromChecks(checks, false, c.reliedSet[d], false, checks[6])
+		it.VerdictFinal[d] = v0
+		reliance := c.reliedSet[d] || c.anyHistoryCites(it, d, false)
 		v, class := verdictFromChecks(checks, false, reliance, false, checks[6])
 		if vr.State == Invalid && v == "accepted" {
 			v, class = "rejected", 0
@@ -101,6 +107,7 @@ func (c *checker) processItem(it *ItemState) {
 	}
 	// Final forks.
 	c.detectForks(it, false, it.ValidFinal, it.VerdictFinal, states)
+	c.applyClass1(it, states)
 	it.Final = c.derivePosition(it, mapKeys(it.ByDigest), false)
 	it.FinalPending = c.derivePending(it, false)
 	it.State = c.deriveState(it)
@@ -139,13 +146,39 @@ func mapKeys(m map[[32]byte]*record.Record) map[[32]byte]bool {
 	return out
 }
 
-func (c *checker) anyHistoryCites(d [32]byte) bool {
-	for rd := range c.b.Records {
+func (c *checker) anyHistoryCites(it *ItemState, d [32]byte, local bool) bool {
+	validity := it.ValidFinal
+	if local {
+		validity = it.ValidLocal
+	}
+	for _, r := range it.Records {
+		rd := r.Digest()
 		if rd == d {
 			continue
 		}
 		h := c.history(rd, nil)
-		if h != nil && h.set[d] {
+		if h == nil || !h.set[d] {
+			continue
+		}
+		vr, ok := validity[rd]
+		if !ok {
+			vr = c.evalValidity(it, rd, local)
+		}
+		if vr.State == Valid {
+			return true
+		}
+	}
+	// Standing records (bindings, grants, withdrawals, assertions) are
+	// valid records too and may cite an acceptance in prev or source.
+	for rd, e := range c.b.Records {
+		if rd == d || e == nil || e.Record == nil || !e.Record.Header.Type.IsStanding() {
+			continue
+		}
+		h := c.history(rd, nil)
+		if h == nil || !h.set[d] {
+			continue
+		}
+		if e.SigValid && e.Record.Verify() == nil {
 			return true
 		}
 	}
@@ -162,9 +195,6 @@ func (c *checker) detectForks(it *ItemState, local bool, validity map[[32]byte]V
 	var accDigests [][32]byte
 	for d := range states {
 		if validity[d].State != Valid {
-			continue
-		}
-		if verdicts[d] != "accepted" {
 			continue
 		}
 		accDigests = append(accDigests, d)
@@ -204,6 +234,153 @@ func (c *checker) detectForks(it *ItemState, local bool, validity map[[32]byte]V
 	}
 }
 
+// applyClass1 records class 1 candidates (2.4 Rule 1): an excess refusal or
+// release by a receiver after its offer was already answered or no longer
+// open, or silence at a stage boundary defined by the terms. DESIGN 6.2 gives
+// "class" only to acceptance rows, so the candidate is carried on the
+// acceptance row of the branch affected: an excess refusal/release marks the
+// acceptance(s) of that offer, and silence of an earlier-stage open offer
+// marks the later counting acceptance(s) that moved work past that stage.
+func (c *checker) applyClass1(it *ItemState, states map[[32]byte]*AcceptanceState) {
+	terms, ok := c.termsOfOrigin(it)
+	if !ok {
+		return
+	}
+	offerStage := func(d [32]byte) (uint64, bool) {
+		off := it.ByDigest[d]
+		if off == nil || off.Header.Type != record.TypeOffer {
+			off = c.getRec(d)
+		}
+		if off == nil || off.Header.Type != record.TypeOffer {
+			return 0, false
+		}
+		ob, ok := off.Payload.(*record.OfferBody)
+		if !ok {
+			return 0, false
+		}
+		return ob.Stage, true
+	}
+	// Acceptance verdicts that closed an offer.
+	offersAccepted := map[[32]byte]bool{}
+	for _, r := range it.Records {
+		if r.Header.Type != record.TypeAcceptance {
+			continue
+		}
+		v := it.VerdictFinal[r.Digest()]
+		if v == "accepted" || v == "mismatch" {
+			offersAccepted[r.Header.OfferDigest] = true
+		}
+	}
+	excessOffers := map[[32]byte]bool{}
+	for _, r := range it.Records {
+		if r.Header.Type != record.TypeRefusal && r.Header.Type != record.TypeRelease {
+			continue
+		}
+		offDigest := r.Header.OfferDigest
+		off := it.ByDigest[offDigest]
+		if off == nil {
+			off = c.getRec(offDigest)
+		}
+		if off == nil || off.Header.Type != record.TypeOffer {
+			continue
+		}
+		// A refusal/release is excess when its own history already shows the
+		// offer answered/closed, or when another record in the item closed or
+		// answered the same offer.
+		excess := false
+		if vr := it.ValidFinal[r.Digest()]; vr.State == Invalid {
+			for _, suf := range []string{"/already-accepted", "/offer-closed", "/closed"} {
+				if strings.HasSuffix(vr.Reason, suf) {
+					excess = true
+					break
+				}
+			}
+		}
+		if !excess && offersAccepted[offDigest] {
+			excess = true
+		}
+		if !excess {
+			for _, o := range it.Records {
+				if o.Digest() == r.Digest() || o.Header.OfferDigest != offDigest {
+					continue
+				}
+				switch o.Header.Type {
+				case record.TypeRefusal, record.TypeRelease:
+					if it.ValidFinal[o.Digest()].State == Valid {
+						excess = true
+					}
+				case record.TypeAcceptance:
+					v := it.VerdictFinal[o.Digest()]
+					if v == "accepted" || v == "mismatch" {
+						excess = true
+					}
+				}
+			}
+		}
+		if excess {
+			excessOffers[offDigest] = true
+		}
+	}
+	// Silence: an offer with no answer record at all whose stage is already
+	// behind a later counting acceptance.
+	silenceStages := map[uint64]bool{}
+	for _, r := range it.Records {
+		if r.Header.Type != record.TypeOffer {
+			continue
+		}
+		offDigest := r.Digest()
+		answered := false
+		for _, o := range it.Records {
+			if o.Digest() == r.Digest() {
+				continue
+			}
+			switch o.Header.Type {
+			case record.TypeAcceptance, record.TypeRefusal, record.TypeRelease, record.TypeReleaseRequest:
+				if o.Header.OfferDigest == offDigest {
+					answered = true
+				}
+			}
+		}
+		if answered {
+			continue
+		}
+		st, ok := offerStage(offDigest)
+		if !ok {
+			continue
+		}
+		for _, a := range it.Records {
+			if a.Header.Type != record.TypeAcceptance {
+				continue
+			}
+			v := it.VerdictFinal[a.Digest()]
+			if v != "accepted" && v != "mismatch" {
+				continue
+			}
+			ast, ok := offerStage(a.Header.OfferDigest)
+			if ok && ast > st && int(ast) < len(terms.Stages) && int(st) < len(terms.Stages) {
+				silenceStages[st] = true
+			}
+		}
+	}
+	for _, acc := range states {
+		if acc.Class != 0 {
+			continue
+		}
+		v := it.VerdictFinal[acc.Digest]
+		if v != "accepted" && v != "mismatch" {
+			continue
+		}
+		if excessOffers[acc.Rec.Header.OfferDigest] {
+			acc.Class = 1
+			continue
+		}
+		st, ok := offerStage(acc.Rec.Header.OfferDigest)
+		if ok && silenceStages[st] {
+			acc.Class = 1
+		}
+	}
+}
+
 func (c *checker) derivePosition(it *ItemState, set map[[32]byte]bool, local bool) Position {
 	unavail := func(reason string) Position {
 		return Position{Keys: []string{}, Kind: "unavailable", LastCommon: "", Reason: reason}
@@ -238,7 +415,11 @@ func (c *checker) derivePosition(it *ItemState, set map[[32]byte]bool, local boo
 			continue
 		}
 		v := verdicts[d]
-		if v == "accepted" || (v == "mismatch" && forkSet[d]) {
+		// Keep every candidate branch from step (1), Mismatch included, and
+		// completed/closed branches (6.3 (3)).
+		if v == "accepted" ||
+			(v == "mismatch" && (forkSet[d] || it.ForkSetLocal[d])) ||
+			(!local && it.ForkSetLocal[d] && v != "rejected") {
 			tips = append(tips, d)
 		}
 	}

@@ -47,7 +47,7 @@ func buildF001(b *Builder) {
 		Dangerous:        record.Dangerous{Categories: []string{"none"}},
 		Envelope: &record.Envelope{
 			Declarations: declarations(),
-			Limits:       limits(discMat, h.Public(), a.Public()),
+			Limits:       termsLimits(discMat),
 		},
 		RefusalAllowance: 0,
 		Dispute:          "none",

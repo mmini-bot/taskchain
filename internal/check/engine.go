@@ -563,10 +563,11 @@ func (c *checker) evalValidity(it *ItemState, d [32]byte, local bool) ValResult 
 	default:
 		res = ValResult{State: Invalid, Reason: r.Header.Type.Name() + "/unknown-type"}
 	}
-	if r.Header.Type != record.TypeClosure && r.Header.Type != record.TypeOrigin {
-		if h := c.histOfItem(it, d); h.crossItem {
-			res = ValResult{State: Invalid, Reason: r.Header.Type.Name() + "/cross-item"}
-		}
+	if h := c.histOfItem(it, d); h.crossItem {
+		res = ValResult{State: Invalid, Reason: r.Header.Type.Name() + "/cross-item"}
+	} else if res.State == Valid && len(h.missing) > 0 {
+		// A missing ancestor leaves dependent rules unknown (3.5).
+		res = ValResult{State: Unknown, Reason: r.Header.Type.Name() + "/history-missing", Missing: h.missing}
 	}
 	cache[d] = res
 	return res
@@ -930,9 +931,10 @@ func (c *checker) validCompletionReport(it *ItemState, r *record.Record, local b
 		switch v {
 		case "rejected":
 			return ValResult{State: Invalid, Reason: typ + "/basis-invalid"}
-		case "pending":
-			// The basis acceptance is Pending: the settled assignee is not
-			// known, so this record is undetermined (2.2).
+		case "pending", "":
+			// The basis acceptance is Pending (or not yet decided in the
+			// final pass): the settled assignee is not known, so this record
+			// is undetermined (2.2).
 			return ValResult{State: Unknown, Reason: typ + "/basis-undetermined"}
 		}
 	}
@@ -1021,38 +1023,37 @@ func (c *checker) validClosure(it *ItemState, r *record.Record, local bool) ValR
 			if off == nil || off.Header.Type != record.TypeOffer {
 				return ValResult{State: Unknown, Reason: "closure/offer-missing"}
 			}
-			if off.Header.OfferKind != 2 {
-				return ValResult{State: Invalid, Reason: "closure/basis-not-qualifying"}
-			}
-			terms, ok := c.termsOfOrigin(it)
-			if !ok {
-				return ValResult{State: Unknown, Reason: "closure/terms-missing"}
-			}
-			pointReturn := false
-			for _, p := range terms.Points {
-				if p.Name == off.Header.OfferPoint && p.Return == 1 {
-					pointReturn = true
-					break
+			if off.Header.OfferKind == 2 {
+				terms, ok := c.termsOfOrigin(it)
+				if !ok {
+					return ValResult{State: Unknown, Reason: "closure/terms-missing"}
+				}
+				pointReturn := false
+				for _, p := range terms.Points {
+					if p.Name == off.Header.OfferPoint && p.Return == 1 {
+						pointReturn = true
+						break
+					}
+				}
+				if pointReturn {
+					var v string
+					if local {
+						v = it.VerdictLocal[basis.Digest()]
+					} else {
+						v = it.VerdictFinal[basis.Digest()]
+					}
+					if v == "accepted" {
+						return ValResult{State: Valid}
+					}
+					if v == "rejected" || v == "mismatch" {
+						return ValResult{State: Invalid, Reason: "closure/basis-not-qualifying"}
+					}
+					return ValResult{State: Unknown, Reason: "closure/basis-undetermined"}
 				}
 			}
-			if !pointReturn {
-				return ValResult{State: Invalid, Reason: "closure/basis-not-qualifying"}
-			}
-			var v string
-			if local {
-				v = it.VerdictLocal[basis.Digest()]
-			} else {
-				v = it.VerdictFinal[basis.Digest()]
-			}
-			if v == "accepted" {
-				return ValResult{State: Valid}
-			}
-			if v == "rejected" || v == "mismatch" {
-				return ValResult{State: Invalid, Reason: "closure/basis-not-qualifying"}
-			}
-			return ValResult{State: Unknown, Reason: "closure/basis-undetermined"}
 		}
-		return ValResult{State: Invalid, Reason: "closure/basis-not-qualifying"}
+		// Not a (a) closure; when the signer is also the settled assignee,
+		// (b) below may still allow a completion closure (2.2).
 	}
 	// (b) by the settled assignee after any transfers: own valid completion,
 	// only where terms state an explicit empty report-point list.

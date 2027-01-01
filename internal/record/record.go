@@ -1,5 +1,14 @@
 // Package record implements the TC1 record framing, typed schemas, digests
 // and signing/verification for taskchain records (DESIGN.md sections 3 and 4).
+//
+// Decoding reports the first error by lowest byte offset, then lowest format
+// code: header schema and semantic errors precede signature, body and trailing
+// framing errors, and an invalid signature (F14) precedes body errors because
+// the signature field sits before the body. All LEB128 lengths, both framing
+// lengths and TLV field lengths (package canon), must be minimal and at most
+// three bytes; a violation reports F10 at its first byte. Truncated framing
+// lengths report F02 for the header length and F03 for the signature/body
+// length; out-of-range or overrunning framing lengths report F02 or F03.
 package record
 
 import (
@@ -41,6 +50,46 @@ func shiftErr(err error, base int) error {
 	default:
 		return err
 	}
+}
+
+// pickErrors selects the diagnostic with the lowest offset, then the lowest
+// format code, across canon and record errors. Non-format errors are ignored
+// here and returned by callers that expect them.
+func pickErrors(errs []error) error {
+	var best *Error
+	for _, err := range errs {
+		var e *Error
+		switch x := err.(type) {
+		case *Error:
+			e = x
+		case *canon.Error:
+			e = &Error{Code: x.Code, Offset: x.Offset, Msg: x.Msg}
+		default:
+			continue
+		}
+		if e == nil {
+			continue
+		}
+		if best == nil || e.Offset < best.Offset || (e.Offset == best.Offset && e.Code < best.Code) {
+			best = e
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return best
+}
+
+func canonErrs(errs []error) []error {
+	out := make([]error, 0, len(errs))
+	for _, err := range errs {
+		if ce, ok := err.(*canon.Error); ok {
+			out = append(out, &Error{Code: ce.Code, Offset: ce.Offset, Msg: ce.Msg})
+		} else if err != nil {
+			out = append(out, err)
+		}
+	}
+	return out
 }
 
 // Roster is the header roster descriptor (tag 8).
@@ -384,57 +433,72 @@ func validItemID(s string) bool {
 	return true
 }
 
-func validateHeaderSemantics(fields []canon.Field, h *Header, typ Type) error {
-	f3 := findField(fields, 3)
-	f4 := findField(fields, 4)
-	f6 := findField(fields, 6)
-	f7 := findField(fields, 7)
-	if typ == TypeBinding || typ == TypeAssertion {
-		if h.Item != "-" {
-			return errCode("F11", f3.Offset(), `item must be "-" for binding and assertion`)
-		}
-	} else if h.Item == "-" || !validItemID(h.Item) {
-		return errCode("F11", f3.Offset(), "invalid item id")
-	}
+func headerSemanticsErrors(fields []canon.Field, h *Header, typ Type) []error {
+	var errs []error
 	var zero [32]byte
-	if typ == TypeBinding || typ == TypeAssertion {
+	f3 := findField(fields, 3)
+	if f3.Tag == 3 && f3.Kind == canon.KindText {
+		if typ == TypeBinding || typ == TypeAssertion {
+			if h.Item != "-" {
+				errs = append(errs, errCode("F11", f3.Offset(), `item must be "-" for binding and assertion`))
+			}
+		} else if h.Item == "-" || !validItemID(h.Item) {
+			errs = append(errs, errCode("F11", f3.Offset(), "invalid item id"))
+		}
+	}
+	f4 := findField(fields, 4)
+	if (typ == TypeBinding || typ == TypeAssertion) && f4.Tag == 4 && f4.Kind == canon.KindDigest {
 		if h.Terms != zero {
-			return errCode("F11", f4.Offset(), "terms digest must be zero for binding and assertion")
+			errs = append(errs, errCode("F11", f4.Offset(), "terms digest must be zero for binding and assertion"))
 		}
 	}
-	if typ == TypeBinding {
-		if h.Binding != zero {
-			return errCode("F11", f6.Offset(), "binding digest must be zero in a binding")
+	f6 := findField(fields, 6)
+	if f6.Tag == 6 && f6.Kind == canon.KindDigest {
+		if typ == TypeBinding {
+			if h.Binding != zero {
+				errs = append(errs, errCode("F11", f6.Offset(), "binding digest must be zero in a binding"))
+			}
+		} else if h.Binding == zero {
+			errs = append(errs, errCode("F11", f6.Offset(), "binding digest must not be zero"))
 		}
-	} else if h.Binding == zero {
-		return errCode("F11", f6.Offset(), "binding digest must not be zero")
 	}
-	if len(h.Prev) == 0 && !(typ == TypeOrigin || typ.IsStanding()) {
-		return errCode("F11", f7.Offset(), "prev must not be empty for this record type")
+	f7 := findField(fields, 7)
+	if f7.Tag == 7 && f7.Kind == canon.KindList {
+		if len(h.Prev) == 0 && !(typ == TypeOrigin || typ.IsStanding()) {
+			errs = append(errs, errCode("F11", f7.Offset(), "prev must not be empty for this record type"))
+		}
 	}
 	// Roster field presence depends on kind: none present for 0, all for 1,
 	// tags 3 to 6 for 2.
-	rf := findField(fields, 8).Fields
-	for _, tag := range []byte{2, 3, 4, 5, 6} {
-		presence := findField(rf, tag)
-		present := presence.Kind != canon.KindAbsent
-		var want bool
-		switch h.Roster.Kind {
-		case 1:
-			want = true
-		case 2:
-			want = tag >= 3
-		default:
-			want = false
-		}
-		if present != want {
-			return errCode("F09", presence.Offset(), "roster subfield presence does not match roster kind")
+	f8 := findField(fields, 8)
+	if f8.Tag == 8 && f8.Kind == canon.KindStruct {
+		rf := f8.Fields
+		for _, tag := range []byte{2, 3, 4, 5, 6} {
+			presence := findField(rf, tag)
+			if presence.Tag != tag {
+				continue // schema validation reports the missing subfield
+			}
+			present := presence.Kind != canon.KindAbsent
+			var want bool
+			switch h.Roster.Kind {
+			case 1:
+				want = true
+			case 2:
+				want = tag >= 3
+			default:
+				want = false
+			}
+			if present != want {
+				errs = append(errs, errCode("F09", presence.Offset(), "roster subfield presence does not match roster kind"))
+			}
 		}
 	}
 	if typ == TypeOffer && h.OfferKind == 2 && !h.OfferPointSet {
-		return errCode("F09", findField(fields, 20).Offset(), "offer point is required on return")
+		if f20 := findField(fields, 20); f20.Tag == 20 {
+			errs = append(errs, errCode("F09", f20.Offset(), "offer point is required on return"))
+		}
 	}
-	return nil
+	return errs
 }
 
 func parseHeaderBytes(data []byte) (*Header, error) {
@@ -442,7 +506,10 @@ func parseHeaderBytes(data []byte) (*Header, error) {
 	if err != nil {
 		return nil, shiftErr(err, 0)
 	}
+	var errs []error
 	tf := findField(fields, 2)
+	typ := Type(0)
+	typeOK := false
 	if tf.Tag != 2 {
 		off := len(data)
 		for _, f := range fields {
@@ -451,23 +518,32 @@ func parseHeaderBytes(data []byte) (*Header, error) {
 				break
 			}
 		}
-		return nil, errCode("F06", off, "missing header type")
+		errs = append(errs, errCode("F06", off, "missing header type"))
+	} else if tf.Kind != canon.KindEnum {
+		errs = append(errs, errCode("F09", tf.Offset(), "header type is not an enum"))
+	} else if !Type(tf.Enum).Valid() {
+		errs = append(errs, errCode("F11", tf.Offset(), fmt.Sprintf("unknown record type %d", tf.Enum)))
+	} else {
+		typ = Type(tf.Enum)
+		typeOK = true
 	}
-	if tf.Kind != canon.KindEnum {
-		return nil, errCode("F09", tf.Offset(), "header type is not an enum")
+	specs := headerSpecs(TypeRefusal)
+	if typeOK {
+		specs = headerSpecs(typ)
 	}
-	typ := Type(tf.Enum)
-	if !typ.Valid() {
-		return nil, errCode("F11", tf.Offset(), fmt.Sprintf("unknown record type %d", tf.Enum))
+	errs = append(errs, canonErrs(canon.ValidateFieldsErrors(fields, specs, len(data)))...)
+	if typeOK {
+		h := decodeHeaderFields(fields, typ)
+		errs = append(errs, headerSemanticsErrors(fields, &h, typ)...)
+		if err := pickErrors(errs); err != nil {
+			return nil, err
+		}
+		return &h, nil
 	}
-	if err := canon.ValidateFields(fields, headerSpecs(typ), len(data)); err != nil {
-		return nil, shiftErr(err, 0)
-	}
-	h := decodeHeaderFields(fields, typ)
-	if err := validateHeaderSemantics(fields, &h, typ); err != nil {
+	if err := pickErrors(errs); err != nil {
 		return nil, err
 	}
-	return &h, nil
+	return nil, errCode("F11", 0, "invalid header type")
 }
 
 func encodeHeader(h Header) ([]byte, error) {
@@ -482,48 +558,54 @@ func encodeHeader(h Header) ([]byte, error) {
 	if len(enc) < 1 || len(enc) > 8192 {
 		return nil, errCode("F02", 0, "header length out of range")
 	}
-	dec, err := canon.Decode(enc)
-	if err != nil {
-		return nil, shiftErr(err, 0)
-	}
-	if err := canon.ValidateFields(dec, headerSpecs(h.Type), len(enc)); err != nil {
-		return nil, shiftErr(err, 0)
-	}
-	if err := validateHeaderSemantics(dec, &h, h.Type); err != nil {
+	if _, err := parseHeaderBytes(enc); err != nil {
 		return nil, err
 	}
 	return enc, nil
 }
 
-func validateBodySemantics(typ Type, fields []canon.Field, h *Header) error {
+func validateBodySemanticsErrors(typ Type, fields []canon.Field, h *Header) []error {
+	var errs []error
 	switch typ {
 	case TypeOffer:
 		f4 := findField(fields, 4)
-		if h.Roster.Kind == 0 {
-			if f4.Kind == canon.KindAbsent {
-				return errCode("F09", f4.Offset(), "offer-terms required without roster")
+		if f4.Tag == 4 {
+			if h.Roster.Kind == 0 {
+				if f4.Kind == canon.KindAbsent {
+					errs = append(errs, errCode("F09", f4.Offset(), "offer-terms required without roster"))
+				}
+			} else if f4.Kind != canon.KindAbsent {
+				errs = append(errs, errCode("F09", f4.Offset(), "offer-terms must be absent with roster"))
 			}
-		} else if f4.Kind != canon.KindAbsent {
-			return errCode("F09", f4.Offset(), "offer-terms must be absent with roster")
 		}
 	case TypeAcceptance:
 		if h.Roster.Kind == 0 {
 			f6 := findField(fields, 6)
-			if f6.Kind == canon.KindAbsent {
-				return errCode("F09", f6.Offset(), "offer-terms digest required without roster")
+			if f6.Tag == 6 && f6.Kind == canon.KindAbsent {
+				errs = append(errs, errCode("F09", f6.Offset(), "offer-terms digest required without roster"))
 			}
 			f7 := findField(fields, 7)
-			if f7.Kind == canon.KindAbsent {
-				return errCode("F09", f7.Offset(), "checking required without roster")
+			if f7.Tag == 7 && f7.Kind == canon.KindAbsent {
+				errs = append(errs, errCode("F09", f7.Offset(), "checking required without roster"))
 			}
 		}
 	case TypeGrant:
 		f3 := findField(fields, 3)
-		if (h.GrantCount == 1 || h.GrantCount == 2) && f3.Kind == canon.KindAbsent {
-			return errCode("F09", f3.Offset(), "target required on single-count grant")
+		if (h.GrantCount == 1 || h.GrantCount == 2) && f3.Tag == 3 && f3.Kind == canon.KindAbsent {
+			errs = append(errs, errCode("F09", f3.Offset(), "target required on single-count grant"))
+		}
+		if f2 := findField(fields, 2); f2.Tag == 2 && f2.Kind == canon.KindStruct {
+			if fi := findField(f2.Fields, 1); fi.Tag == 1 && fi.Kind == canon.KindText && !validItemID(textOf(fi)) {
+				errs = append(errs, errCode("F11", fi.Offset(), "invalid item in grant scope"))
+			}
+		}
+		if f3.Tag == 3 && f3.Kind == canon.KindStruct {
+			if fi := findField(f3.Fields, 1); fi.Tag == 1 && fi.Kind == canon.KindText && !validItemID(textOf(fi)) {
+				errs = append(errs, errCode("F11", fi.Offset(), "invalid item in grant target"))
+			}
 		}
 	}
-	return nil
+	return errs
 }
 
 // --- record framing ---
@@ -625,10 +707,22 @@ func (r *Record) Verify() error {
 	return nil
 }
 
-// Parse decodes a TC1 record file: framing, header schema, body digest
-// (F16) and body schema. It does not verify the signature; use Verify or
-// Record.Verify for that.
+// Parse decodes and verifies a TC1 record file: framing, header schema and
+// semantics, signature (F14), body digest (F16) and body schema/semantics.
+// Errors are reported at the lowest offset, then the lowest format code, so
+// header and signature errors precede body errors.
 func Parse(data []byte) (*Record, error) {
+	return parseRecord(data, true)
+}
+
+// ParseUnverified decodes a TC1 record file with all the checks of Parse
+// except signature verification. Bundle loading uses it to keep invalid-
+// signature copies as merge candidates and to report F14 separately.
+func ParseUnverified(data []byte) (*Record, error) {
+	return parseRecord(data, false)
+}
+
+func parseRecord(data []byte, verifySig bool) (*Record, error) {
 	if len(data) < 3 || string(data[:3]) != "TC1" {
 		return nil, errCode("F01", 0, "bad magic")
 	}
@@ -649,12 +743,33 @@ func Parse(data []byte) (*Record, error) {
 	headerEnd := pos + int(hlen)
 	headerBytes := data[headerStart:headerEnd]
 	pos = headerEnd
+
+	h, err := parseHeaderBytes(headerBytes)
+	if err != nil {
+		return nil, shiftErr(err, headerStart)
+	}
+
 	if len(data)-pos < 64 {
 		return nil, errCode("F03", pos, "signature overruns file")
 	}
 	sigStart := pos
 	sigBytes := data[pos : pos+64]
 	pos += 64
+
+	rec := &Record{
+		Header:      *h,
+		Signature:   [64]byte{},
+		headerBytes: append([]byte(nil), headerBytes...),
+		sigOffset:   sigStart,
+	}
+	copy(rec.Signature[:], sigBytes)
+	rec.digest = RecordDigest(h.Type, rec.headerBytes)
+	if verifySig {
+		if err := rec.Verify(); err != nil {
+			return nil, err
+		}
+	}
+
 	blen, n, err := readFrameVarint(data, pos, len(data), "F03")
 	if err != nil {
 		return nil, err
@@ -671,41 +786,24 @@ func Parse(data []byte) (*Record, error) {
 	bodyEnd := pos + int(blen)
 	bodyBytes := data[bodyStart:bodyEnd]
 	pos = bodyEnd
-	if pos != len(data) {
-		return nil, errCode("F04", pos, "trailing bytes after body")
-	}
 
-	h, err := parseHeaderBytes(headerBytes)
-	if err != nil {
-		return nil, shiftErr(err, headerStart)
+	var errs []error
+	var payload any
+	if len(bodyBytes) > 0 {
+		p, bodyErr := validateBodyBytes(h, bodyBytes)
+		if bodyErr != nil {
+			errs = append(errs, shiftErr(bodyErr, bodyStart))
+		}
+		payload = p
 	}
-	rec := &Record{
-		Header:      *h,
-		Signature:   [64]byte{},
-		headerBytes: append([]byte(nil), headerBytes...),
-		sigOffset:   sigStart,
+	if pos != len(data) {
+		errs = append(errs, errCode("F04", pos, "trailing bytes after body"))
 	}
-	copy(rec.Signature[:], sigBytes)
-	rec.digest = RecordDigest(h.Type, rec.headerBytes)
+	if err := pickErrors(errs); err != nil {
+		return nil, err
+	}
 
 	if len(bodyBytes) > 0 {
-		if BodyDigest(h.Type, bodyBytes) != h.Body {
-			return nil, errCode("F16", bodyStart, "body digest does not match header field 11")
-		}
-		fields, err := canon.Decode(bodyBytes)
-		if err != nil {
-			return nil, shiftErr(err, bodyStart)
-		}
-		if err := canon.ValidateFields(fields, bodySpecs(h.Type), len(bodyBytes)); err != nil {
-			return nil, shiftErr(err, bodyStart)
-		}
-		if err := validateBodySemantics(h.Type, fields, h); err != nil {
-			return nil, shiftErr(err, bodyStart)
-		}
-		payload, err := decodeBodyFields(h.Type, fields)
-		if err != nil {
-			return nil, err
-		}
 		rec.Body = append([]byte(nil), bodyBytes...)
 		rec.Payload = payload
 	} else {
@@ -715,16 +813,33 @@ func Parse(data []byte) (*Record, error) {
 	return rec, nil
 }
 
-// Verify parses data and verifies the record signature.
-func Verify(data []byte) (*Record, error) {
-	rec, err := Parse(data)
+// validateBodyBytes checks the body digest, schema and semantics, returning
+// the first error by offset then code (offsets relative to the body).
+func validateBodyBytes(h *Header, bodyBytes []byte) (any, error) {
+	var errs []error
+	if BodyDigest(h.Type, bodyBytes) != h.Body {
+		errs = append(errs, errCode("F16", 0, "body digest does not match header field 11"))
+	}
+	fields, err := canon.Decode(bodyBytes)
+	if err != nil {
+		errs = append(errs, shiftErr(err, 0))
+		return nil, pickErrors(errs)
+	}
+	errs = append(errs, canonErrs(canon.ValidateFieldsErrors(fields, bodySpecs(h.Type), len(bodyBytes)))...)
+	errs = append(errs, validateBodySemanticsErrors(h.Type, fields, h)...)
+	if err := pickErrors(errs); err != nil {
+		return nil, err
+	}
+	payload, err := decodeBodyFields(h.Type, fields)
 	if err != nil {
 		return nil, err
 	}
-	if err := rec.Verify(); err != nil {
-		return nil, err
-	}
-	return rec, nil
+	return payload, nil
+}
+
+// Verify parses and verifies the record signature.
+func Verify(data []byte) (*Record, error) {
+	return parseRecord(data, true)
 }
 
 // Encode serializes the record as a TC1 file.
@@ -757,12 +872,12 @@ func readFrameVarint(data []byte, pos, end int, code string) (uint64, int, error
 		v |= uint64(b&0x7f) << (7 * uint(i))
 		if b&0x80 == 0 {
 			if i > 0 && b == 0 {
-				return 0, 0, errCode(code, pos, "non-minimal length")
+				return 0, 0, errCode("F10", pos, "non-minimal length")
 			}
 			return v, i + 1, nil
 		}
 	}
-	return 0, 0, errCode(code, pos, "length exceeds 3 bytes")
+	return 0, 0, errCode("F10", pos, "length exceeds 3 bytes")
 }
 
 func appendFrameVarint(dst []byte, v int) []byte {

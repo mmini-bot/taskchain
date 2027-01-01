@@ -15,7 +15,7 @@ func buildF004(b *Builder) {
 
 	stages := []record.Stage{{Role: "analyst", Conditions: condV1(), Floor: 1}}
 	policy := []record.Policy{{ID: "p1", Version: 1, Digest: policyDigest}}
-	terms := g1Terms(b, "r0", item, stages, nil, policy, discMat, h.Public(), a.Public())
+	terms := g1Terms(b, "r0", item, stages, nil, policy, discMat)
 	termsBytes, err := record.EncodeTerms(terms)
 	if err != nil {
 		panic(err)

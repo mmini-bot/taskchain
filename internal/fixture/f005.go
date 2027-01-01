@@ -17,7 +17,7 @@ func buildF005(b *Builder) {
 		discMat := b.Material(prefix+"1", "disc", []byte("disclosure material"))
 		dataDig := b.Material(prefix+"1", "data", []byte("exposed data"))
 		stages := []record.Stage{{Role: "analyst", Conditions: condV1(), Floor: 1}}
-		terms := g1Terms(b, prefix+"0", item, stages, nil, nil, discMat, h.Public(), a.Public())
+		terms := g1Terms(b, prefix+"0", item, stages, nil, nil, discMat)
 		termsBytes, err := record.EncodeTerms(terms)
 		if err != nil {
 			panic(err)

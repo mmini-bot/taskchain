@@ -20,7 +20,7 @@ func buildF006(b *Builder) {
 		{Role: "analyst", Conditions: condV1(), Floor: 1},
 		{Role: "reviewer", Conditions: condV1(), Floor: 1},
 	}
-	terms := g1Terms(b, "r0", item, stages, nil, nil, discMat, h.Public(), a.Public())
+	terms := g1Terms(b, "r0", item, stages, nil, nil, discMat)
 	termsBytes, err := record.EncodeTerms(terms)
 	if err != nil {
 		panic(err)

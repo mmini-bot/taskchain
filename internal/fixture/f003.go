@@ -14,7 +14,7 @@ func buildF003(b *Builder) {
 	dataDig := b.Material("r1", "data", []byte("exposed data"))
 
 	stages := []record.Stage{{Role: "analyst", Conditions: condV1(), Floor: 1}}
-	terms := g1Terms(b, "r0", item, stages, nil, nil, discMat, h.Public(), a.Public())
+	terms := g1Terms(b, "r0", item, stages, nil, nil, discMat)
 	termsBytes, err := record.EncodeTerms(terms)
 	if err != nil {
 		panic(err)

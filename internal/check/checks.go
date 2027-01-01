@@ -21,26 +21,61 @@ func deferredCheck() CheckResult {
 	return CheckResult{Value: "deferred", Reason: "M-7/deferred"}
 }
 
-func (c *checker) evalCheck(it *ItemState, acc *AcceptanceState, which int, local bool) CheckResult {
+func historyMissingCode(which int) string {
 	switch which {
 	case 1:
-		return c.checkM1(it, acc)
+		return "M-1/history-missing"
 	case 2:
-		return c.checkM2(it, acc, local)
+		return "M-2/history-missing"
 	case 3:
-		return c.checkM3(it, acc)
+		return "M-3/history-missing"
 	case 4:
-		return c.checkM4(it, acc)
+		return "M-4/history-missing"
 	case 5:
-		return c.checkM5(it, acc)
+		return "M-5/history-missing"
 	case 6:
-		return c.checkM6(it, acc, local)
+		return "M-6/history-missing"
+	case 8:
+		return "M-8/history-missing"
+	}
+	return "M-8/unknown-check"
+}
+
+func (c *checker) evalCheck(it *ItemState, acc *AcceptanceState, which int, local bool) CheckResult {
+	var res CheckResult
+	switch which {
+	case 1:
+		res = c.checkM1(it, acc)
+	case 2:
+		res = c.checkM2(it, acc, local)
+	case 3:
+		res = c.checkM3(it, acc)
+	case 4:
+		res = c.checkM4(it, acc)
+	case 5:
+		res = c.checkM5(it, acc)
+	case 6:
+		res = c.checkM6(it, acc, local)
 	case 7:
 		return deferredCheck()
 	case 8:
-		return c.checkM8(it, acc)
+		res = c.checkM8(it, acc)
+	default:
+		return unknownCheck("M-8/unknown-check")
 	}
-	return unknownCheck("M-8/unknown-check")
+	h := c.histOfItem(it, acc.Digest)
+	if res.Value == "pass" && len(h.missing) > 0 {
+		res = unknownCheck(historyMissingCode(which), h.missing...)
+	}
+	// Checks M-1, M-2, M-4 and M-5 read the item's origin, which may not be
+	// in this acceptance's declared history. A failure that rests on such an
+	// outside record is recorded as an outside failure (6.4 (1)(a)/(3)).
+	if res.Value == "fail" && (which == 1 || which == 2 || which == 4 || which == 5) {
+		if it.Origin != nil && !h.set[it.Origin.Digest()] {
+			res.Outside = true
+		}
+	}
+	return res
 }
 
 func (c *checker) checkM1(it *ItemState, acc *AcceptanceState) CheckResult {
@@ -247,6 +282,18 @@ func (c *checker) checkM4(it *ItemState, acc *AcceptanceState) CheckResult {
 		if !bytes.Equal(ac.Value, sc.Value) {
 			return failCheck("M-4/condition-value")
 		}
+		if ac.Mark == 1 {
+			if ac.Evidence == nil {
+				return failCheck("M-4/evidence-missing")
+			}
+			ref := c.getRef(*ac.Evidence)
+			if ref == nil || ref.rec == nil {
+				return unknownCheck("M-4/evidence-missing", *ac.Evidence)
+			}
+			if ref.rec.Digest() != *ac.Evidence || ref.rec.Verify() != nil {
+				return failCheck("M-4/evidence-invalid")
+			}
+		}
 		if sc.Need == 2 {
 			if it.RosterKind == 0 {
 				return failCheck("M-4/verified-need-unsupported")
@@ -255,11 +302,7 @@ func (c *checker) checkM4(it *ItemState, acc *AcceptanceState) CheckResult {
 		}
 		switch ac.Mark {
 		case 1:
-			// Supported cites evidence. Without roster, cited but not held
-			// meets a declared need; a missing citation does not.
-			if ac.Evidence == nil {
-				return failCheck("M-4/evidence-missing")
-			}
+			// Supported cites evidence the checker holds and verifies.
 		case 2:
 			// declared suffices
 		default:
@@ -353,6 +396,9 @@ func (c *checker) checkCompliance(offer *record.Record, acc *record.Record, ot *
 	if len(ot.Limits.Loss) == 0 {
 		return "M-5/loss"
 	}
+	if ot.Overlap != nil {
+		return "M-5/overlap"
+	}
 	return ""
 }
 
@@ -387,6 +433,9 @@ func timeEqual(a, b record.TimeLimit) bool {
 func (c *checker) checkAgreement(terms *record.Terms, ob *record.OfferBody, ot *record.OfferTerms) string {
 	if terms.Envelope == nil {
 		return "M-5/envelope-absent"
+	}
+	if terms.Overlap != nil {
+		return "M-5/overlap"
 	}
 	env := terms.Envelope
 	if ob.Stage >= uint64(len(terms.Stages)) {
@@ -575,7 +624,7 @@ func (c *checker) checkM5(it *ItemState, acc *AcceptanceState) CheckResult {
 			ar = c.getRec(anc)
 		}
 		if ar != nil && grant.SingleRefusalMatches(ar, act) {
-			return unknownCheck("M-5/single-refusal-unsupported")
+			return failCheck("M-5/single-refusal")
 		}
 	}
 	// At least one positive grant standing and matching.
