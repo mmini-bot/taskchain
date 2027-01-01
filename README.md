@@ -10,7 +10,7 @@ It defines a canonical record format, the rules for signing and citing records,
 and a checker that reads a bundle of records plus local trust evidence and
 reports the derived position (assignee, owner) with per-check verdicts.
 
-Status: design in progress (DESIGN v1 in `docs/`). Nothing is implemented yet.
+Status: design settled (DESIGN v4 in `docs/DESIGN.md`, reviewed to a yes). Implementation of milestone M1 starts next; nothing is implemented yet.
 
 ## Licence
 
