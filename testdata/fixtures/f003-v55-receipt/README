@@ -1,0 +1,22 @@
+f003-v55-receipt
+
+Blueprint: bp 5.2 / Q4 receipt names; DESIGN.md 2.4 Rule 2 and 7.1 (receipts
+and notices are not records).
+
+History (one item "task-3"):
+  r0 origin by H, G1 no-roster terms with envelope.
+  r1 offer H->A at stage 0 "analyst", citing r0.
+  bH, bA binding statements.
+  Bundle non-record files, ignored and listed:
+    receipts/accepted
+    receipts/processed
+    notices/deletion
+
+The offer is awaiting A's answer: state "offered", exit 0.
+
+Record labels and salts (8.1):
+  bH body; bA body; r0 body, terms; r1 body, offer-terms;
+  r1 material:disc; r1 material:data.
+
+Readers/steps:
+  H/1  check readers/H/1/bundle -t readers/H/1/trust  (exit 0)

@@ -1,0 +1,27 @@
+f005-two-readers
+
+Blueprint: bp 4.2 / 3.3 L2 exposure; DESIGN.md 8.2 f005.
+
+History: two items in one bundle, read identically by readers R and S.
+  Item X (prefix x; label x0 origin, x1 offer, x3 acceptance, xG grant):
+    G1 no-roster origin/offer/acceptance like f004, but offer-terms exposed
+    data is level L2. M-5 fails (M-5/exposed-level); M-8 is unknown
+    (M-8/higher-floor-unsupported); precedence -> Rejected.
+  Item Y (prefix y; label y0 origin, y1 offer, y3 acceptance, yG grant):
+    offer-terms exposed data is L1, but the acceptance body is withheld
+    (the record file carries header and signature with a zero-length body).
+    M-3 passes; M-1 (offer-terms digest), M-4 and M-5 are unknown -> Pending.
+  bH, bA are binding statements.
+
+Record labels and salts (8.1):
+  bH body; bA body;
+  x0 body, terms; x1 body, offer-terms; x3 body; xG body;
+  x1 material:disc; x1 material:data;
+  y0 body, terms; y1 body, offer-terms; y3 body; yG body;
+  y1 material:disc; y1 material:data.
+  (y3's body is built with the derived salt and digest, then omitted from the
+  record file.)
+
+Readers/steps:
+  R/1, S/1  check readers/<name>/1/bundle -t readers/<name>/1/trust
+  Both reports must be identical; exit 2.

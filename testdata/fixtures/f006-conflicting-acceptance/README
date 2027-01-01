@@ -1,0 +1,43 @@
+f006-conflicting-acceptance
+
+Blueprint: bp 4.2 competing acceptance branches (DESIGN.md 6.4(c), 8.2 f006).
+
+History (one item "task-6"), all G1 no-roster with compliant agreeing offer
+terms, H/A/B/C bindings and own standing grants:
+  r0 origin by H.
+  r1 offer H->A stage 0 analyst, citing r0; H's grant gHA cited by r1 and r3.
+  r3 A accepts r1.
+  r6 offer A->B stage 1 reviewer, citing r3; A's grant gAB cited by r6/r8.
+  r8 B accepts r6.
+  r11 B completes r8, result material "result" of label r11.
+  r6c a second instance of A's key (same seed from D("taskchain/v1/
+      fixture-seed", fixture, 0x00, "A")), its declared history omitting r6,
+      offers to C at stage 1 reviewer, citing r3; A's grant gAC cited by
+      r6c/r8c. Its history contains only r0, r1, r3 and standing records.
+  r8c C accepts r6c.
+
+Trust is equal (empty) in every reader bundle.
+
+Record labels and salts (8.1):
+  bH body; bA body; bB body; bC body;
+  gHA body; gAB body; gAC body;
+  r0 body, terms; r1 body, offer-terms; r3 body;
+  r6 body, offer-terms; r8 body; r11 body, material:result;
+  r6c body, offer-terms; r8c body;
+  r1 material:disc; r1 material:data.
+
+Reader bundles and frozen cases:
+  X/unexchanged  X holds r0,r1,r3,r6,r8,r11; Y holds r0,r1,r3,r6c,r8c.
+                 Both Accepted, M-7 deferred, exit 0.
+  Y/unexchanged
+  X/exchanged    X checked with -c expected/Y-unexchanged.json --exchanged:
+                 r3 Accepted, r8 Pending (M-7/outside-common), r11
+                 undetermined; alignment M-7/position-differs -> exit 3.
+  Y/exchanged    symmetric, -c expected/X-unexchanged.json --exchanged.
+  X/exchanged-alone  X with --exchanged alone: M-7/report-missing; r3 and r8
+                 Pending, r6 and r11 undetermined; assignee H; exit 1.
+  X/merged-base, Y/merged-base  both hold the merged records; base reports.
+  X/merged       merged evidence with -c expected/Y-merged-base.json
+  Y/merged       --exchanged: common prefix all, M-7 passes, r8 and r8c are
+                 Mismatch by 6.4(c), r3 Accepted, both candidates and B's
+                 completed branch kept; exit 3.

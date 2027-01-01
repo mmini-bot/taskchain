@@ -1,0 +1,9 @@
+f002-v42-enquiry
+
+Blueprint: bp 4.2 enquiry with no records (DESIGN.md 8.2 f002).
+
+History: empty. The bundle holds no records; trust evidence is empty.
+Report: no items, no errors, authority "checked", exit 0.
+
+Readers/steps:
+  R/1  check readers/R/1/bundle -t readers/R/1/trust  (exit 0)

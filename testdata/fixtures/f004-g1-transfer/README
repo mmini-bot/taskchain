@@ -1,0 +1,24 @@
+f004-g1-transfer
+
+Blueprint: bp 2.5.5 (G1 no-roster handover with the issuer's own standing
+grant), inside the M1 scope of DESIGN.md section 9.
+
+History (one item "task-1"):
+  r0 origin by H, terms G1 with envelope and pinned policy p1.
+  r1 offer H->A at stage 0 "analyst", citing r0; offer-terms compliant and
+     agreeing with the terms; cites standing grant g1.
+  r3 A accepts r1, citing g1 in both permission and offer-terms digest.
+  g1 H's own standing grant to A (source zero: own), cited by r1 and r3,
+     kept in the bundle as section 8.2 requires.
+  bH, bA binding statements for H and A.
+
+Exposed data digest is material "data" of label r1, level L1. Disclosure
+material digest is material "disc" of label r1. Policy p1 digest derives from
+D("taskchain/v1/fixture-policy", fixture, 0x00, "p1") and is pinned in trust.
+
+Record labels and salts (8.1):
+  bH body; bA body; g1 body; r0 body, terms; r1 body, offer-terms;
+  r1 material:disc; r1 material:data; r3 body.
+
+Readers/steps:
+  H/1  check reads/H/1/bundle -t readers/H/1/trust  (exit 0, M-7 deferred)
