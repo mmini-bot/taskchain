@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"blevel\":1,\"facts\":[{\"mark\":2},{\"mark\":2},{\"mark\":2},{\"mark\":2},{\"mark\":2},{\"mark\":2}],\"hlevel\":1}\n")

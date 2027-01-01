@@ -1,3 +1,5 @@
+Historical document: the frozen normative specification is docs/SPEC-v1.md (version 1.0.0); this file is kept unchanged for reference.
+
 taskchain - DESIGN v4
 
 Change note. DESIGN v4 = DESIGN v3 plus the round-54 review fixes (three items) and, after the round-55 review, three further edits: item-wide alignment comparing readers' current positions (6.2, 6.6, f006 unequal-scope now Mismatch, exit 3); fixed collection order and pending entries per role (6.2); a bare value sequence counts as an implicit depth-1 struct (3.2). Touched: 1 (non-goals, glossary), 3.2, 3.9, 6.2, 6.3, 6.6, 7.3, 7.4, 8.2 (f006), 11 (D-19). Elsewhere only tightened for length; no rule changed. All else as v3.

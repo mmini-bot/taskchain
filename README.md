@@ -10,24 +10,31 @@ It defines a canonical record format (TC1), rules for signing and citing records
 and a checker that reads a bundle of records plus local trust evidence and
 reports the derived position (assignee, owner) with per-check verdicts.
 
-The design is in [`docs/DESIGN.md`](docs/DESIGN.md); the M3 roster-evidence
-addendum is in [`docs/DESIGN-M3.md`](docs/DESIGN-M3.md); the draft format and M2
-tooling are in [`docs/DRAFTS.md`](docs/DRAFTS.md).
+The frozen v1.0.0 specification is [`docs/SPEC-v1.md`](docs/SPEC-v1.md), which
+merges DESIGN v4 and the M3 roster-evidence addendum. [`docs/DESIGN.md`](docs/DESIGN.md)
+and [`docs/DESIGN-M3.md`](docs/DESIGN-M3.md) are kept as historical documents; the
+draft format and M2 tooling are in [`docs/DRAFTS.md`](docs/DRAFTS.md); fuzzing
+is described in [`docs/FUZZING.md`](docs/FUZZING.md); release history is in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## Status
 
-Milestone M3 is implemented: canonical encoding, records including the type 20
-roster extract ("roster"), bindings, keys and production signing (`keygen`,
-`bind`, `sign`, `grant`, `withdraw`), pack and unpack, the full grant lifecycle
-(own and derived sources with narrowing and cascade, withdrawals in the act's
-history / cited by it / held elsewhere, single-use allow consumption and
-ordering, single refusals, reader-placed `until` lifetimes), trust rosters
-(`rosters/`, entries verified per A3), the offline checker with the roster
-branches of M-5 and M-8 (grade evidence, anchored G2, freshness and superseding
-by placement, equivocation) and supported marks citing entries or assertions,
-`before acting` with the `outside-envelope` report, test vectors, and fixtures
-f001 (G3 handover Accepted) through f009 (roster negatives). A type 20 record
-inside a bundle is ignored and listed as `ignored/trust-only`.
+Milestone M4 is implemented apart from the independent second reader: native Go
+fuzz targets with checked-in seed corpora for the parsing surfaces, passphrase-
+encrypted key files (`taskchain-ed25519-seed-v2`), and the frozen v1.0.0
+specification; publication is by the owner's decision. Milestones M1-M3 remain
+implemented: canonical encoding, records including the type 20 roster extract
+("roster"), bindings, keys and production signing (`keygen`, `bind`, `sign`,
+`grant`, `withdraw`), pack and unpack, the full grant lifecycle (own and derived
+sources with narrowing and cascade, withdrawals in the act's history / cited by
+it / held elsewhere, single-use allow consumption and ordering, single
+refusals, reader-placed `until` lifetimes), trust rosters (`rosters/`, entries
+verified per A3), the offline checker with the roster branches of M-5 and M-8
+(grade evidence, anchored G2, freshness and superseding by placement,
+equivocation) and supported marks citing entries or assertions, `before acting`
+with the `outside-envelope` report, test vectors, and fixtures f001 (G3 handover
+Accepted) through f009 (roster negatives). A type 20 record inside a bundle is
+ignored and listed as `ignored/trust-only`.
 
 ## Build and test
 
@@ -39,25 +46,48 @@ go test ./...
 go run ./cmd/taskchain vectors
 ```
 
-## Command line (M2)
+## Command line (M2, M4)
 
 ```sh
 taskchain digest [-d DOMAIN] FILE...
 taskchain show FILE
 taskchain verify FILE...
 taskchain check BUNDLE [-t TRUST] [-c REPORT]... [--exchanged] [--item ID] [--relied D] [--max-level L] [--diagnose]
-taskchain before BUNDLE [-t TRUST] -k KEYFILE [--item ID] [--stage N] [--role ROLE] [--act ACT] [--data D]... [--level L] [--category NAME] [--policy D] [--human-only] [--at D] [--outside-envelope FILE]
+taskchain before BUNDLE [-t TRUST] -k KEYFILE [-passphrase-file FILE] [--item ID] [--stage N] [--role ROLE] [--act ACT] [--data D]... [--level L] [--category NAME] [--policy D] [--human-only] [--at D] [--outside-envelope FILE]
 taskchain merge -o OUT BUNDLE...
-taskchain keygen [-o FILE]
-taskchain bind -k KEYFILE --party P [--node N] [-r ROSTER] [-v V] --draft FILE
-taskchain sign -k KEYFILE --draft FILE [-o OUT]
-taskchain grant -k KEYFILE --draft FILE
-taskchain withdraw -k KEYFILE --draft FILE
+taskchain keygen [-o FILE] [-passphrase-file FILE]
+taskchain bind -k KEYFILE [-passphrase-file FILE] --party P [--node N] [-r ROSTER] [-v V] --draft FILE
+taskchain sign -k KEYFILE [-passphrase-file FILE] --draft FILE [-o OUT]
+taskchain grant -k KEYFILE [-passphrase-file FILE] --draft FILE
+taskchain withdraw -k KEYFILE [-passphrase-file FILE] --draft FILE
 taskchain pack -o FILE BUNDLE...
 taskchain unpack FILE DIR
 taskchain vectors [DIR]
 taskchain build FIXTURE [OUT]
 ```
+
+### Encrypted key files
+
+`keygen -o FILE -passphrase-file F` writes a `taskchain-ed25519-seed-v2` seed
+file: PBKDF2-HMAC-SHA256 with a per-file 16-byte salt and versioned iteration
+count (written in the file; keygen uses 600000), then AES-256-GCM over the
+32-byte seed with the file header as associated data. `sign`, `bind`, `grant`,
+`withdraw` and `before` accept encrypted keys transparently via
+`-passphrase-file F` (or the `TASKCHAIN_PASSPHRASE_FILE` environment variable);
+the passphrase is never taken from argv. One trailing LF is stripped from the
+passphrase file. A wrong passphrase fails closed with exit 4. Version-1
+plaintext seed files remain readable.
+
+### Fuzzing
+
+Seed corpora run as part of `go test ./...`. For local fuzz campaigns, e.g.:
+
+```sh
+go test -run=^$ -fuzz=FuzzCanonDecode -fuzztime=60s ./internal/canon
+```
+
+See [`docs/FUZZING.md`](docs/FUZZING.md) for all targets and the optional
+`workflow_dispatch` CI job.
 
 ### `before acting`
 

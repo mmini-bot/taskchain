@@ -34,13 +34,13 @@ const usageText = `usage:
   taskchain show FILE
   taskchain verify FILE...
   taskchain check BUNDLE [-t TRUST] [-c REPORT]... [--exchanged] [--item ID] [--relied D] [--max-level L] [--diagnose]
-  taskchain before BUNDLE [-t TRUST] -k KEYFILE [--item ID] [--stage N] [--role ROLE] [--act accept-role|read-data] [--data D]... [--level L] [--category NAME] [--policy D] [--human-only] [--at D] [--outside-envelope FILE]
+  taskchain before BUNDLE [-t TRUST] -k KEYFILE [-passphrase-file FILE] [--item ID] [--stage N] [--role ROLE] [--act accept-role|read-data] [--data D]... [--level L] [--category NAME] [--policy D] [--human-only] [--at D] [--outside-envelope FILE]
   taskchain merge -o OUT BUNDLE...
-  taskchain keygen [-o FILE]
-  taskchain bind -k KEYFILE --party P [--node N] [-r ROSTER] [-v V] --draft FILE
-  taskchain sign -k KEYFILE --draft FILE [-o OUT]
-  taskchain grant -k KEYFILE --draft FILE
-  taskchain withdraw -k KEYFILE --draft FILE
+  taskchain keygen [-o FILE] [-passphrase-file FILE]
+  taskchain bind -k KEYFILE [-passphrase-file FILE] --party P [--node N] [-r ROSTER] [-v V] --draft FILE
+  taskchain sign -k KEYFILE [-passphrase-file FILE] --draft FILE [-o OUT]
+  taskchain grant -k KEYFILE [-passphrase-file FILE] --draft FILE
+  taskchain withdraw -k KEYFILE [-passphrase-file FILE] --draft FILE
   taskchain pack -o FILE BUNDLE...
   taskchain unpack FILE DIR
   taskchain build FIXTURE [OUT]
@@ -619,7 +619,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 
 // cmdBefore answers the three questions of DESIGN.md 6.8 before acting.
 func cmdBefore(args []string, stdout, stderr io.Writer) int {
-	bundleDir, trustDir, keyPath := "", "", ""
+	bundleDir, trustDir, keyPath, passphraseFile := "", "", "", ""
 	var opts check.BeforeOptions
 	outsidePath := ""
 	parseDigest := func(s string) ([32]byte, bool) {
@@ -657,6 +657,14 @@ func cmdBefore(args []string, stdout, stderr io.Writer) int {
 			keyPath = v
 		case strings.HasPrefix(a, "--key="):
 			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "-passphrase-file" || a == "--passphrase-file":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			passphraseFile = v
+		case strings.HasPrefix(a, "--passphrase-file="):
+			passphraseFile = strings.TrimPrefix(a, "--passphrase-file=")
 		case a == "--item":
 			v, ok := next()
 			if !ok {
@@ -817,7 +825,7 @@ func cmdBefore(args []string, stdout, stderr io.Writer) int {
 	if bundleDir == "" || keyPath == "" {
 		return usage(stderr)
 	}
-	key, code := loadKeyFile("before", keyPath, stderr)
+	key, code := loadKeyFile("before", keyPath, passphraseFile, stderr)
 	if code != 0 {
 		return code
 	}
@@ -925,10 +933,24 @@ func cmdMerge(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// loadKeyFile loads a seed file, returning 5 for I/O errors and 4 for a
-// malformed or insecure seed file.
-func loadKeyFile(cmd, path string, stderr io.Writer) (*keys.Key, int) {
-	k, err := keys.Load(path)
+// loadKeyFile loads a seed file (version 1 plaintext or version 2 encrypted),
+// returning 5 for I/O errors and 4 for a malformed, insecure or undecryptable
+// seed file. The passphrase comes from passphraseFile when non-empty, else
+// from TASKCHAIN_PASSPHRASE_FILE when set; it is never taken from argv.
+func loadKeyFile(cmd, path, passphraseFile string, stderr io.Writer) (*keys.Key, int) {
+	if passphraseFile == "" {
+		passphraseFile = os.Getenv("TASKCHAIN_PASSPHRASE_FILE")
+	}
+	var passphrase []byte
+	if passphraseFile != "" {
+		p, err := readPassphraseFile(passphraseFile)
+		if err != nil {
+			fmt.Fprintf(stderr, "taskchain %s: %v\n", cmd, err)
+			return nil, 5
+		}
+		passphrase = p
+	}
+	k, err := keys.LoadWithPassphrase(path, passphrase)
 	if err == nil {
 		return k, 0
 	}
@@ -937,6 +959,26 @@ func loadKeyFile(cmd, path string, stderr io.Writer) (*keys.Key, int) {
 		return nil, 5
 	}
 	return nil, 4
+}
+
+// readPassphraseFile reads a passphrase from a file. One trailing LF (with an
+// optional preceding CR) is stripped; every other byte, including whitespace,
+// is part of the passphrase. An empty passphrase is rejected.
+func readPassphraseFile(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 0 && data[len(data)-1] == '\n' {
+		data = data[:len(data)-1]
+		if len(data) > 0 && data[len(data)-1] == '\r' {
+			data = data[:len(data)-1]
+		}
+	}
+	if len(data) == 0 {
+		return nil, errors.New("passphrase file is empty")
+	}
+	return append([]byte(nil), data...), nil
 }
 
 func writeRecordOutput(cmd string, data []byte, out string, stdout, stderr io.Writer) int {
@@ -956,26 +998,63 @@ func writeRecordOutput(cmd string, data []byte, out string, stdout, stderr io.Wr
 
 func cmdKeygen(args []string, stdout, stderr io.Writer) int {
 	out := ""
+	passphraseFile := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		switch {
-		case a == "-o" || a == "--out":
+		next := func() (string, bool) {
 			if i+1 >= len(args) {
-				return usage(stderr)
+				return "", false
 			}
 			i++
-			out = args[i]
+			return args[i], true
+		}
+		switch {
+		case a == "-o" || a == "--out":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			out = v
 		case strings.HasPrefix(a, "--out="):
 			out = strings.TrimPrefix(a, "--out=")
+		case a == "-passphrase-file" || a == "--passphrase-file":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			passphraseFile = v
+		case strings.HasPrefix(a, "--passphrase-file="):
+			passphraseFile = strings.TrimPrefix(a, "--passphrase-file=")
 		default:
 			fmt.Fprintf(stderr, "taskchain keygen: unexpected argument %q\n", a)
 			return usage(stderr)
 		}
 	}
+	if passphraseFile == "" {
+		passphraseFile = os.Getenv("TASKCHAIN_PASSPHRASE_FILE")
+	}
+	if passphraseFile != "" && out == "" {
+		fmt.Fprintf(stderr, "taskchain keygen: -passphrase-file requires -o FILE (the seed file is not written to stdout)\n")
+		return usage(stderr)
+	}
 	k, err := keys.Generate()
 	if err != nil {
 		fmt.Fprintf(stderr, "taskchain keygen: %v\n", err)
 		return 5
+	}
+	if passphraseFile != "" {
+		passphrase, err := readPassphraseFile(passphraseFile)
+		if err != nil {
+			fmt.Fprintf(stderr, "taskchain keygen: %v\n", err)
+			return 5
+		}
+		if err := keys.SaveEncrypted(out, k, passphrase); err != nil {
+			fmt.Fprintf(stderr, "taskchain keygen: %v\n", err)
+			return 5
+		}
+		pub := k.Public()
+		fmt.Fprintln(stdout, hex.EncodeToString(pub[:]))
+		return 0
 	}
 	if out == "" {
 		seed := k.Seed()
@@ -992,7 +1071,7 @@ func cmdKeygen(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdBind(args []string, stdout, stderr io.Writer) int {
-	keyPath, party, node, rosterArg, draftPath := "", "", "", "", ""
+	keyPath, party, node, rosterArg, draftPath, passphraseFile := "", "", "", "", "", ""
 	nodeSet := false
 	var version uint64
 	versionSet := false
@@ -1014,6 +1093,14 @@ func cmdBind(args []string, stdout, stderr io.Writer) int {
 			keyPath = v
 		case strings.HasPrefix(a, "--key="):
 			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "-passphrase-file" || a == "--passphrase-file":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			passphraseFile = v
+		case strings.HasPrefix(a, "--passphrase-file="):
+			passphraseFile = strings.TrimPrefix(a, "--passphrase-file=")
 		case a == "--party":
 			v, ok := next()
 			if !ok {
@@ -1074,7 +1161,7 @@ func cmdBind(args []string, stdout, stderr io.Writer) int {
 	if keyPath == "" || party == "" || draftPath == "" {
 		return usage(stderr)
 	}
-	key, code := loadKeyFile("bind", keyPath, stderr)
+	key, code := loadKeyFile("bind", keyPath, passphraseFile, stderr)
 	if code != 0 {
 		return code
 	}
@@ -1131,7 +1218,7 @@ func cmdBind(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdSign(args []string, stdout, stderr io.Writer) int {
-	keyPath, draftPath, out := "", "", ""
+	keyPath, draftPath, out, passphraseFile := "", "", "", ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		next := func() (string, bool) {
@@ -1150,6 +1237,14 @@ func cmdSign(args []string, stdout, stderr io.Writer) int {
 			keyPath = v
 		case strings.HasPrefix(a, "--key="):
 			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "-passphrase-file" || a == "--passphrase-file":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			passphraseFile = v
+		case strings.HasPrefix(a, "--passphrase-file="):
+			passphraseFile = strings.TrimPrefix(a, "--passphrase-file=")
 		case a == "--draft":
 			v, ok := next()
 			if !ok {
@@ -1174,11 +1269,11 @@ func cmdSign(args []string, stdout, stderr io.Writer) int {
 	if keyPath == "" || draftPath == "" {
 		return usage(stderr)
 	}
-	return signDraftFile("sign", record.Type(0), false, keyPath, draftPath, out, stdout, stderr)
+	return signDraftFile("sign", record.Type(0), false, keyPath, draftPath, out, passphraseFile, stdout, stderr)
 }
 
 func cmdSignType(typ record.Type, name string, args []string, stdout, stderr io.Writer) int {
-	keyPath, draftPath := "", ""
+	keyPath, draftPath, passphraseFile := "", "", ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		next := func() (string, bool) {
@@ -1197,6 +1292,14 @@ func cmdSignType(typ record.Type, name string, args []string, stdout, stderr io.
 			keyPath = v
 		case strings.HasPrefix(a, "--key="):
 			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "-passphrase-file" || a == "--passphrase-file":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			passphraseFile = v
+		case strings.HasPrefix(a, "--passphrase-file="):
+			passphraseFile = strings.TrimPrefix(a, "--passphrase-file=")
 		case a == "--draft":
 			v, ok := next()
 			if !ok {
@@ -1213,11 +1316,11 @@ func cmdSignType(typ record.Type, name string, args []string, stdout, stderr io.
 	if keyPath == "" || draftPath == "" {
 		return usage(stderr)
 	}
-	return signDraftFile(name, typ, true, keyPath, draftPath, "", stdout, stderr)
+	return signDraftFile(name, typ, true, keyPath, draftPath, "", passphraseFile, stdout, stderr)
 }
 
-func signDraftFile(cmd string, wantType record.Type, checkType bool, keyPath, draftPath, out string, stdout, stderr io.Writer) int {
-	key, code := loadKeyFile(cmd, keyPath, stderr)
+func signDraftFile(cmd string, wantType record.Type, checkType bool, keyPath, draftPath, out, passphraseFile string, stdout, stderr io.Writer) int {
+	key, code := loadKeyFile(cmd, keyPath, passphraseFile, stderr)
 	if code != 0 {
 		return code
 	}

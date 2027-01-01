@@ -1,3 +1,5 @@
+Historical document: the frozen normative specification is docs/SPEC-v1.md (version 1.0.0); this file is kept unchanged for reference.
+
 taskchain - DESIGN ADDENDUM M3: ROSTER EVIDENCE
 
 Change note. Addendum v2 = v1 plus the round-57 review fixes (five items). Touched: Status, A0 (new; amends v4 2.1, 3.3, 3.5, 6.2), A1, A3, A4, A5, A6, A7, A8; A2 lightly reworded, no rule change.

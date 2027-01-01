@@ -128,9 +128,13 @@ written to stdout.
 
 ## Commands and exit codes
 
-- `keygen [-o FILE]`: fresh Ed25519 key from `crypto/rand`. With `-o`, writes
-  the 4.3 seed file with mode 0600 and prints the public key hex; without
-  `-o`, writes the seed file content to stdout.
+- `keygen [-o FILE] [-passphrase-file FILE]`: fresh Ed25519 key from
+  `crypto/rand`. With `-o`, writes the 4.3 seed file with mode 0600 and prints
+  the public key hex; without `-o`, writes the seed file content to stdout.
+  With `-passphrase-file FILE` (or `TASKCHAIN_PASSPHRASE_FILE`), `-o` is
+  required and the file is written in the passphrase-encrypted version-2 format
+  (SPEC-v1.md 4.3); `sign`, `bind`, `grant`, `withdraw` and `before` accept
+  `-passphrase-file FILE` and read either seed file version.
 - `bind ... --draft FILE`: writes the signed binding record (TC1 bytes) to
   stdout.
 - `sign -k KEYFILE --draft FILE [-o OUT]`: writes the signed record to OUT or

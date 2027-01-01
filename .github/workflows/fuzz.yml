@@ -1,0 +1,25 @@
+name: fuzz
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: short fuzz campaign
+        run: |
+          set -e
+          go test -run=^$ -fuzz=^FuzzCanonDecode$ -fuzztime=10s ./internal/canon
+          go test -run=^$ -fuzz=^FuzzCanonJSON$ -fuzztime=10s ./internal/canon
+          go test -run=^$ -fuzz=^FuzzRecordParse$ -fuzztime=10s ./internal/record
+          go test -run=^$ -fuzz=^FuzzTrustLoad$ -fuzztime=10s ./internal/trust
+          go test -run=^$ -fuzz=^FuzzBundleLoad$ -fuzztime=10s ./internal/bundle
+          go test -run=^$ -fuzz=^FuzzPeerReport$ -fuzztime=10s ./internal/check
+          go test -run=^$ -fuzz=^FuzzDraftParseRecord$ -fuzztime=10s ./internal/draft
+          go test -run=^$ -fuzz=^FuzzDraftParseFacts$ -fuzztime=10s ./internal/draft
+          go test -run=^$ -fuzz=^FuzzDraftParseRosterJSON$ -fuzztime=10s ./internal/draft

@@ -5,6 +5,13 @@
 //	taskchain-ed25519-seed-v1\n
 //	<64 lowercase hex digits of the 32-byte Ed25519 seed>\n
 //
+// Version 2 is passphrase-encrypted; see encrypted.go for the exact format
+// ("taskchain-ed25519-seed-v2": PBKDF2-HMAC-SHA256 with a per-file 16-byte
+// salt and versioned parameters, then AES-256-GCM over the 32-byte seed with
+// the file header as associated data). LoadWithPassphrase reads either
+// version; Load reads version 1 only and reports ErrPassphraseRequired for a
+// version-2 file. keygen -passphrase-file writes version 2.
+//
 // No other header, whitespace, CR, or extra line is accepted. Files are
 // written with mode 0600. Load accepts any mode at least as strict as 0600:
 // it rejects every mode with any group or other permission bit set (077
@@ -114,21 +121,12 @@ func Save(path string, k *Key) error {
 	return os.Chmod(path, 0o600)
 }
 
-// Load reads a version-1 seed file, refusing insecure permissions (any group
-// or other permission bit set) or a malformed format.
+// Load reads a seed file with no passphrase, refusing insecure permissions
+// (any group or other permission bit set) or a malformed format. Version-1
+// plaintext files load normally; a version-2 encrypted file returns
+// ErrPassphraseRequired (use LoadWithPassphrase).
 func Load(path string) (*Key, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("keys: seed file %s has insecure mode %04o (group/other permission bits must be clear; 0600 or stricter)", path, info.Mode().Perm())
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSeedFile(data)
+	return LoadWithPassphrase(path, nil)
 }
 
 // ParseSeedFile parses the exact version-1 seed file format.

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"issuers\":[{\"key\":\"ee2d25289fbfe55a11d89daef4ab7abfa8ff5e91ddcf552f169cea4dfb9262a8\",\"name\":\"coordinator\"}]}\n")
