@@ -94,7 +94,8 @@ History: two items in one bundle, read identically by readers R and S.
   Item X (prefix x; label x0 origin, x1 offer, x3 acceptance, xG grant):
     G1 no-roster origin/offer/acceptance like f004, but offer-terms exposed
     data is level L2. M-5 fails (M-5/exposed-level); M-8 is unknown
-    (M-8/higher-floor-unsupported); precedence -> Rejected.
+    (M-8/grade-evidence-missing: L2 needs G3 or anchored G2, no assertion or
+    roster evidence is held); precedence -> Rejected.
   Item Y (prefix y; label y0 origin, y1 offer, y3 acceptance, yG grant):
     offer-terms exposed data is L1, but the acceptance body is withheld
     (the record file carries header and signature with a zero-length body).

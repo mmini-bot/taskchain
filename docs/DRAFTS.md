@@ -28,7 +28,7 @@ Omitted keys mean the optional field is absent. An empty array is a present
 empty list/set. There is no `null`. Header field `type` is the type name
 string: `origin`, `offer`, `acceptance`, `refusal`, `release-request`,
 `release`, `completion`, `report`, `closure`, `binding`, `grant`,
-`withdrawal`, `assertion`. Declaration fields `E-1`..`E-5` are written
+`withdrawal`, `assertion`, `roster` (type 20, trust evidence only). Declaration fields `E-1`..`E-5` are written
 `e-1`..`e-5`. Optional salts are omitted to let the tool generate 16 bytes
 from `crypto/rand`; supplying them reproduces fixtures (8.1).
 
@@ -104,6 +104,13 @@ Every body has optional `salt` (16 bytes hex).
   `{act, role?, level?}`; `target?`
   `{item, terms, stage, act, key}`.
 - assertion: `freshness?` `{clock, until}`.
+- roster: `grade` (0..4), `anchored?` (1, only with grade 2), `roles`
+  (array of `{role, level, conditions}` where a condition is
+  `{name, need, value}`: need 1 declared, 2 verified), `source` (digest;
+  zero is the issuer's own org authority), `freshness?` `{clock, until}`,
+  `effective?` `{clock, point}`. A roster record needs `item` "-" and zero
+  `terms`, header 8 kind 1 with issuer equal to the signer, and a nonzero
+  binding. One role per role name and one condition per condition name.
 
 ## Binding facts draft (`bind`)
 

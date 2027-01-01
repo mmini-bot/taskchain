@@ -328,7 +328,7 @@ func recordSummary(rec *record.Record) map[string]any {
 		hd["lifetime"] = lt
 	case record.TypeWithdrawal:
 		hd["grant"] = hexDigest(h.Grant)
-	case record.TypeAssertion:
+	case record.TypeAssertion, record.TypeRoster:
 		hd["subject"] = hexDigest(h.Subject)
 		hd["principal"] = h.Principal
 		hd["assertion_kind"] = int(h.AssertionKind)
@@ -456,6 +456,20 @@ func bodySummary(rec *record.Record) map[string]any {
 		m["salt"] = hex.EncodeToString(p.Salt)
 		if p.Freshness != nil {
 			m["freshness"] = p.Freshness.Clock + "@" + p.Freshness.Until
+		}
+	case *record.RosterBody:
+		m["salt"] = hex.EncodeToString(p.Salt)
+		m["grade"] = int(p.Grade)
+		if p.Anchored != nil {
+			m["anchored"] = int(*p.Anchored)
+		}
+		m["roles"] = len(p.Roles)
+		m["source"] = hexDigest(p.Source)
+		if p.Freshness != nil {
+			m["freshness"] = p.Freshness.Clock + "@" + p.Freshness.Until
+		}
+		if p.Effective != nil {
+			m["effective"] = p.Effective.Clock + "@" + p.Effective.Point
 		}
 	}
 	return m

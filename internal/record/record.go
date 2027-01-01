@@ -315,7 +315,7 @@ func headerFields(h Header) ([]canon.Field, error) {
 		)
 	case TypeWithdrawal:
 		fields = append(fields, canon.FDigest(16, h.Grant))
-	case TypeAssertion:
+	case TypeAssertion, TypeRoster:
 		var node canon.Field
 		if h.NodeSet {
 			node = canon.FText(19, h.Node)
@@ -406,7 +406,7 @@ func decodeHeaderFields(fields []canon.Field, typ Type) Header {
 		}
 	case TypeWithdrawal:
 		h.Grant = digestOf(findField(fields, 16))
-	case TypeAssertion:
+	case TypeAssertion, TypeRoster:
 		h.Subject = keyOf(findField(fields, 16))
 		h.Principal = textOf(findField(fields, 17))
 		h.AssertionKind = findField(fields, 18).Enum
@@ -438,18 +438,18 @@ func headerSemanticsErrors(fields []canon.Field, h *Header, typ Type) []error {
 	var zero [32]byte
 	f3 := findField(fields, 3)
 	if f3.Tag == 3 && f3.Kind == canon.KindText {
-		if typ == TypeBinding || typ == TypeAssertion {
+		if typ == TypeBinding || typ == TypeAssertion || typ == TypeRoster {
 			if h.Item != "-" {
-				errs = append(errs, errCode("F11", f3.Offset(), `item must be "-" for binding and assertion`))
+				errs = append(errs, errCode("F11", f3.Offset(), `item must be "-" for binding, assertion and roster`))
 			}
 		} else if h.Item == "-" || !validItemID(h.Item) {
 			errs = append(errs, errCode("F11", f3.Offset(), "invalid item id"))
 		}
 	}
 	f4 := findField(fields, 4)
-	if (typ == TypeBinding || typ == TypeAssertion) && f4.Tag == 4 && f4.Kind == canon.KindDigest {
+	if (typ == TypeBinding || typ == TypeAssertion || typ == TypeRoster) && f4.Tag == 4 && f4.Kind == canon.KindDigest {
 		if h.Terms != zero {
-			errs = append(errs, errCode("F11", f4.Offset(), "terms digest must be zero for binding and assertion"))
+			errs = append(errs, errCode("F11", f4.Offset(), "terms digest must be zero for binding, assertion and roster"))
 		}
 	}
 	f6 := findField(fields, 6)
@@ -490,6 +490,13 @@ func headerSemanticsErrors(fields []canon.Field, h *Header, typ Type) []error {
 			}
 			if present != want {
 				errs = append(errs, errCode("F09", presence.Offset(), "roster subfield presence does not match roster kind"))
+			}
+		}
+		if typ == TypeRoster {
+			if h.Roster.Kind != 1 {
+				errs = append(errs, errCode("F11", rf[0].Offset(), "roster record must cite an org roster (kind 1)"))
+			} else if h.Roster.Issuer != h.Signer {
+				errs = append(errs, errCode("F11", findField(rf, 2).Offset(), "roster issuer must be the signer"))
 			}
 		}
 	}
@@ -602,6 +609,13 @@ func validateBodySemanticsErrors(typ Type, fields []canon.Field, h *Header) []er
 		if f3.Tag == 3 && f3.Kind == canon.KindStruct {
 			if fi := findField(f3.Fields, 1); fi.Tag == 1 && fi.Kind == canon.KindText && !validItemID(textOf(fi)) {
 				errs = append(errs, errCode("F11", fi.Offset(), "invalid item in grant target"))
+			}
+		}
+	case TypeRoster:
+		f3 := findField(fields, 3)
+		if f3.Tag == 3 && f3.Kind == canon.KindEnum {
+			if grade := findField(fields, 2); grade.Tag == 2 && grade.Enum != 2 {
+				errs = append(errs, errCode("F09", f3.Offset(), "anchored is only valid with grade 2"))
 			}
 		}
 	}

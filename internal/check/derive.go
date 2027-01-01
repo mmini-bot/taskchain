@@ -151,6 +151,11 @@ func (c *checker) anyHistoryCites(it *ItemState, d [32]byte, local bool) bool {
 	if local {
 		validity = it.ValidLocal
 	}
+	// Validity of a citing record is provisional here (it may depend on the
+	// verdict being decided): never cache it.
+	prevNoCache := c.noCache
+	c.noCache = true
+	defer func() { c.noCache = prevNoCache }()
 	for _, r := range it.Records {
 		rd := r.Digest()
 		if rd == d {

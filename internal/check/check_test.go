@@ -631,18 +631,20 @@ func TestM8UnknownHigherFloorAndPrecedence(t *testing.T) {
 	}
 }
 
-func TestRosterBranchUnknown(t *testing.T) {
+func TestRosterBranchSourceMismatch(t *testing.T) {
+	// An acceptance under a roster with body source 1 (issuer grant) fails
+	// M-5 step 2 (M-5/source-mismatch): the roster branch needs source 2.
 	f := newFixture(t, fixtureCfg{rosterOrg: true})
 	res := runCheck(t, f, Options{})
-	if res.ExitCode != 1 {
+	if res.ExitCode != 2 {
 		t.Fatalf("exit %d: %s", res.ExitCode, res.JSON)
 	}
 	acc := firstAcceptance(t, itemReport(t, res))
-	if v := checkValue(acc, "M-5"); v != "unknown" {
+	if v := checkValue(acc, "M-5"); v != "fail" {
 		t.Fatalf("M-5 = %s", v)
 	}
-	if v := checkValue(acc, "M-8"); v != "unknown" {
-		t.Fatalf("M-8 = %s", v)
+	if acc["verdict"] != "rejected" {
+		t.Fatalf("verdict %v", acc["verdict"])
 	}
 }
 

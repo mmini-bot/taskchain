@@ -1,36 +1,56 @@
 f001-ordinary-g3
 
 Blueprint: bp 1.2 handover at G3 (DESIGN.md section 1 worked example, 8.2).
-Never re-signed as no-roster (D-13). M1 checks the roster branches of M-5 and
-M-8 as unknown (before M3).
+From M3 the G3 path is complete: roster entries, issuer binding, assertions,
+pins and supported marks make r3, r8 and r13 Accepted.
 
 History (one item "task-1"), bp steps:
-  r0  origin by H, org roster cited (org-1 version 1, issuer coordinator),
-      terms G3 with envelope, stages 0 analyst, 1 reviewer, 2 owner and a
+  r0  origin by H, org roster cited (fleet version 1, issuer K_C, entry H),
+      terms G3 with envelope, stages 0 analyst (floor 2), 1 reviewer
+      (floor 2), 2 owner (floor 3), stage condition c1 at need 2, and a
       "return" point marked return.
-  r1  offer H->A at stage 0 (basis r0).
-  r3  A accepts r1 (stage 0 analyst).
-  r6  offer A->B at stage 1 reviewer (basis r3).
-  r8  B accepts r6 (stage 1 reviewer).
+  r1  offer H->A at stage 0 (basis r0), roster entry H.
+  r3  A accepts r1 (stage 0 analyst); body source 2, no grants; c1 supported
+      citing E_A.
+  r6  offer A->B at stage 1 reviewer (basis r3), roster entry A.
+  r8  B accepts r6 (stage 1 reviewer); c1 supported citing E_B.
   r11 B's completion (basis r8), result material "result" of label r11.
-  r12 return offer B->H at point "return", stage 2 owner (basis r8).
-  r13 H accepts r12 (stage 2 owner).
+  r12 return offer B->H at point "return", stage 2 owner (basis r8), entry B.
+  r13 H accepts r12 (stage 2 owner); c1 supported citing E_H.
   r15 H's closure "satisfied" (basis r13).
   Steps 2 and 7 (receipts) make no record; 4, 9, 14, 16 are bundle merges.
-  bH, bA, bB are binding statements; aH, aA, aB are the issuer assertions
-  for H, A and B in trust/assertions/ (trust also pins the issuer in
-  trust/issuers.json).
 
-Record labels and salts (8.1):
-  bH body; bA body; bB body; aH body; aA body; aB body;
+Trust evidence held by every reader at every step (trust/):
+  rosters/b_C, the coordinator K_C's binding statement (party "coordinator",
+      header 8 kind 0, facts unknown);
+  rosters/E_H, E_A, E_B, the roster entries (type 20) for H (human, role
+      owner), A ("node1/A", agent, node "node1", analyst) and B ("node1/B",
+      agent, node "node1", reviewer): each signed by K_C, header 6 b_C,
+      header 8 kind 1 issuer K_C id "fleet" version 1 digest the roster
+      digest entry H/A/B, hlevel 1, blevel 1; body grade 3 (not anchored),
+      one role at level 1 with stage condition c1 at need 2 value "v1",
+      source zero, no freshness or effective point;
+  assertions/aH, aA, aB, one per key by K_C, matching each entry, no
+      freshness;
+  issuers.json pins K_C ("coordinator"); policies.json pins none (the origin
+      cites none); placements.json empty.
+The roster digest is the material digest (salt label "roster", field
+"material:roster") of the canonical JSON {"entries":[{body A},{body B},
+{body H}],"id":"fleet","issuer":<K_C>,"version":1}, each body the entry's
+header 11 digest.
+Party bindings bH, bA, bB mark principal, human kind and permission supported
+citing the party's entry; the other three facts unknown. Record labels and
+salts (8.1):
+  b_C body; E_H body; E_A body; E_B body; bH body; bA body; bB body;
+  aH body; aA body; aB body;
   r0 body, terms; r0 material:disc; r1 body; r3 body; r6 body; r8 body;
-  r11 body, material:result; r12 body; r13 body; r15 body.
-Roster digest derives from D("taskchain/v1/fixture-roster", fixture, 0x00,
-"org-1"); the roster entry names the acting party.
+  r11 body, material:result; r12 body; r13 body; r15 body;
+  roster material:roster.
 
 Readers/steps: H, A and B at merge steps 4, 9, 14 and 16 (step 16 is the
-state after closure r15, i.e. after step 15). Before M3 every report has
-r3, r8 and r13 Pending; r6, r11, r12 and r15 undetermined; nothing invalid
-or Rejected; assignee H; pending A, B, H; state "offered"; exit 1.
+state after closure r15, i.e. after step 15). From M3: r3, r8 and r13
+Accepted (M-5 and M-8 pass; M-7 deferred); every other record valid; nothing
+undetermined, invalid or ignored; assignee B after step 9; "closed-satisfied"
+after step 15, owner H, no pending parties; exit 0.
   readers/H/4  check readers/H/4/bundle -t readers/H/4/trust
   (and likewise A/4, B/4, H/9, A/9, B/9, H/14, A/14, B/14, H/16, A/16, B/16)

@@ -164,6 +164,8 @@ type checker struct {
 	reportErrors  []diag
 	reliedSet     map[[32]byte]bool
 	withdrawals   []*record.Record
+	entryCache    map[[32]byte]*entryResult
+	noCache       bool
 }
 
 type diag struct {

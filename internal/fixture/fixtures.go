@@ -22,6 +22,7 @@ var defs = []fixtureDef{
 	{name: "f006-conflicting-acceptance", build: buildF006},
 	{name: "f007-single-use", build: buildF007},
 	{name: "f008-single-refusal", build: buildF008},
+	{name: "f009-roster-negatives", build: buildF009},
 }
 
 // Names returns the fixture directory names in order.
@@ -60,6 +61,7 @@ func (b *Builder) expectedCasesOnly() []ExpectedCase {
 			Report:     c.report,
 			PeerReport: c.peerReport,
 			Exchanged:  c.exchanged,
+			Relied:     c.relied,
 			Exit:       c.exit,
 		})
 	}

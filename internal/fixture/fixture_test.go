@@ -129,7 +129,7 @@ func TestTwoRunsByteIdentical(t *testing.T) {
 					}
 					reports = append(reports, data)
 				}
-				opts := check.Options{Exchanged: c.Exchanged}
+				opts := check.Options{Exchanged: c.Exchanged, Relied: c.Relied}
 				first, err := check.Check(b, tr, reports, opts)
 				if err != nil {
 					t.Fatalf("first check: %v", err)

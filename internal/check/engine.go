@@ -16,7 +16,12 @@ func newChecker(b *bundle.Bundle, t *trust.Trust, opts Options) (*checker, error
 		b = &bundle.Bundle{Records: map[[32]byte]*bundle.Entry{}}
 	}
 	if t == nil {
-		t = &trust.Trust{Assertions: map[[32]byte]*trust.Entry{}, Grants: map[[32]byte]*trust.Entry{}}
+		t = &trust.Trust{
+			Assertions: map[[32]byte]*trust.Entry{},
+			Grants:     map[[32]byte]*trust.Entry{},
+			Rosters:    map[[32]byte]*trust.Entry{},
+			Bindings:   map[[32]byte]*trust.Entry{},
+		}
 	}
 	level := opts.MaxLevel
 	if level == 0 {
@@ -36,6 +41,7 @@ func newChecker(b *bundle.Bundle, t *trust.Trust, opts Options) (*checker, error
 		histVisiting:  map[[32]byte]bool{},
 		items:         map[string]*ItemState{},
 		reliedSet:     map[[32]byte]bool{},
+		entryCache:    map[[32]byte]*entryResult{},
 	}
 	for _, rs := range opts.Relied {
 		d, ok := parseHexDigest(rs)
@@ -57,6 +63,16 @@ func newChecker(b *bundle.Bundle, t *trust.Trust, opts Options) (*checker, error
 		}
 	}
 	for d, e := range t.Assertions {
+		if _, ok := c.records[d]; !ok {
+			c.records[d] = &recordRef{rec: e.Record, bodyPresent: e.BodyPresent, fromTrust: true, file: "trust/" + e.File}
+		}
+	}
+	for d, e := range t.Rosters {
+		if _, ok := c.records[d]; !ok {
+			c.records[d] = &recordRef{rec: e.Record, bodyPresent: e.BodyPresent, fromTrust: true, file: "trust/" + e.File}
+		}
+	}
+	for d, e := range t.Bindings {
 		if _, ok := c.records[d]; !ok {
 			c.records[d] = &recordRef{rec: e.Record, bodyPresent: e.BodyPresent, fromTrust: true, file: "trust/" + e.File}
 		}
@@ -558,10 +574,15 @@ func (c *checker) evalValidity(it *ItemState, d [32]byte, local bool) ValResult 
 		res = c.validClosure(it, r, local)
 	case record.TypeBinding:
 		res = ValResult{State: Valid}
-	case record.TypeGrant, record.TypeWithdrawal, record.TypeAssertion:
+	case record.TypeGrant, record.TypeWithdrawal, record.TypeAssertion, record.TypeRoster:
 		res = ValResult{State: Valid}
 	default:
 		res = ValResult{State: Invalid, Reason: r.Header.Type.Name() + "/unknown-type"}
+	}
+	if res.State == Valid {
+		if reason := c.rosterRefValidity(r); reason != "" {
+			res = ValResult{State: Invalid, Reason: reason}
+		}
 	}
 	if h := c.histOfItem(it, d); h.crossItem {
 		res = ValResult{State: Invalid, Reason: r.Header.Type.Name() + "/cross-item"}
@@ -569,7 +590,9 @@ func (c *checker) evalValidity(it *ItemState, d [32]byte, local bool) ValResult 
 		// A missing ancestor leaves dependent rules unknown (3.5).
 		res = ValResult{State: Unknown, Reason: r.Header.Type.Name() + "/history-missing", Missing: h.missing}
 	}
-	cache[d] = res
+	if !c.noCache {
+		cache[d] = res
+	}
 	return res
 }
 
@@ -635,17 +658,19 @@ func (c *checker) validOrigin(it *ItemState, r *record.Record) ValResult {
 			return ValResult{State: Invalid, Reason: "origin/owner-not-reporter"}
 		}
 	}
-	// Origin floor: G1 in the envelope; G3 unknown until M3.
+	// Origin floor: G1 in the envelope; G3 where terms name a dangerous
+	// category with a person decider or have no envelope (2.2, A5).
+	needF := 1
 	if t.Envelope == nil || (len(t.Dangerous.Categories) > 0 && t.Dangerous.Decider != nil) {
-		return ValResult{State: Unknown, Reason: "origin/floor-g3-unsupported"}
+		needF = 3
 	}
-	br, missing := c.bindingCheck(r.Header.Signer, r.Header.Binding)
-	switch br.Status {
-	case grant.Pass:
-	case grant.Fail:
-		return ValResult{State: Invalid, Reason: "origin/" + br.Reason}
+	gr := c.gradeEvidence(r, r.Header.Signer, needF, 0)
+	switch gr.status {
+	case rPass:
+	case rFail:
+		return ValResult{State: Invalid, Reason: "origin/" + gr.reason}
 	default:
-		return ValResult{State: Unknown, Reason: "origin/" + br.Reason, Missing: missing}
+		return ValResult{State: Unknown, Reason: "origin/" + gr.reason, Missing: gr.missing}
 	}
 	return ValResult{State: Valid}
 }

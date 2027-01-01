@@ -355,3 +355,59 @@ func TestSignWithoutSaltGeneratesSalt(t *testing.T) {
 		t.Fatalf("signed record does not parse: %v", err)
 	}
 }
+
+func TestRosterDraftSigns(t *testing.T) {
+	k := fixtureKey(t, "f001-ordinary-g3", "coordinator")
+	kpub := k.Public()
+	h := hex.EncodeToString(kpub[:])
+	draft := map[string]any{
+		"type":    "roster",
+		"binding": hex.EncodeToString(append([]byte{1}, make([]byte, 31)...)),
+		"roster": map[string]any{
+			"kind": 1, "issuer": h, "id": "fleet", "version": 1,
+			"digest": hex.EncodeToString(append([]byte{2}, make([]byte, 31)...)),
+			"entry":  "A",
+		},
+		"hlevel":    1,
+		"blevel":    1,
+		"subject":   hex.EncodeToString(append([]byte{3}, make([]byte, 31)...)),
+		"principal": "node1/A",
+		"kind":      2,
+		"node":      "node1",
+		"body": map[string]any{
+			"salt":     hex.EncodeToString(make([]byte, 16)),
+			"grade":    2,
+			"anchored": 1,
+			"roles": []any{map[string]any{
+				"role": "analyst", "level": 1,
+				"conditions": []any{map[string]any{"name": "c1", "need": 2, "value": hex.EncodeToString([]byte("v1"))}},
+			}},
+			"source":    hex.EncodeToString(make([]byte, 32)),
+			"freshness": map[string]any{"clock": "c", "until": "t1"},
+			"effective": map[string]any{"clock": "c", "point": "p1"},
+		},
+	}
+	fd, err := ParseRecord(mustJSON(t, draft))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fd.Type != record.TypeRoster {
+		t.Fatalf("type %v", fd.Type)
+	}
+	rec, enc, err := fd.Sign(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Header.Item != "-" || rec.Header.Terms != ([32]byte{}) {
+		t.Fatalf("roster header defaults: %+v", rec.Header)
+	}
+	parsed, err := record.Parse(enc)
+	if err != nil {
+		t.Fatalf("signed roster does not parse: %v", err)
+	}
+	body, ok := parsed.Payload.(*record.RosterBody)
+	if !ok || body.Grade != 2 || body.Anchored == nil || body.Freshness == nil || body.Effective == nil ||
+		len(body.Roles) != 1 || len(body.Roles[0].Conditions) != 1 {
+		t.Fatalf("roster body lost: %+v", parsed.Payload)
+	}
+}

@@ -164,6 +164,39 @@ func TestAllRecordTypesRoundTrip(t *testing.T) {
 		Node: "node", NodeSet: true,
 	}
 	rt(t, key, hAssert, &AssertionBody{Salt: filled(16, 15), Freshness: &Freshness{Clock: "c", Until: "u"}})
+
+	// Roster (type 20)
+	hRoster := Header{
+		V: 1, Type: TypeRoster, Item: "-", Signer: pub,
+		Binding: d(30),
+		Roster:  Roster{Kind: 1, Issuer: pub, ID: "fleet", Version: 1, Digest: d(31), Entry: "E"},
+		HLevel:  1, BLevel: 1,
+		Subject: d(32), Principal: "node1/A", AssertionKind: 2,
+		Node: "node1", NodeSet: true,
+	}
+	anchored := byte(1)
+	rt(t, key, hRoster, &RosterBody{
+		Salt: filled(16, 16), Grade: 2, Anchored: &anchored,
+		Roles: []RosterRole{{
+			Role: "analyst", Level: 1,
+			Conditions: []RosterCondition{{Name: "c1", Need: 2, Value: []byte("v1")}},
+		}},
+		Source:    d(33),
+		Freshness: &Freshness{Clock: "c", Until: "u"},
+		Effective: &Effective{Clock: "c", Point: "p"},
+	})
+	// Roster without optional fields
+	hRoster2 := hRoster
+	hRoster2.Subject = d(34)
+	hRoster2.Principal = "H"
+	hRoster2.AssertionKind = 1
+	hRoster2.Node = ""
+	hRoster2.NodeSet = false
+	rt(t, key, hRoster2, &RosterBody{
+		Salt:  filled(16, 17),
+		Grade: 3,
+		Roles: []RosterRole{{Role: "owner", Level: 1}},
+	})
 }
 
 func rt(t *testing.T, key *keys.Key, h Header, payload any) *Record {

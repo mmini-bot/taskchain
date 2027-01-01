@@ -988,6 +988,7 @@ var typeByName = map[string]record.Type{
 	"grant":           record.TypeGrant,
 	"withdrawal":      record.TypeWithdrawal,
 	"assertion":       record.TypeAssertion,
+	"roster":          record.TypeRoster,
 }
 
 // TypeByName resolves a record type name to its TC1 type number.
@@ -1018,7 +1019,7 @@ func typeHeaderKeys(t record.Type) []string {
 		return []string{"grantee", "count", "source", "revocation", "lifetime"}
 	case record.TypeWithdrawal:
 		return []string{"grant"}
-	case record.TypeAssertion:
+	case record.TypeAssertion, record.TypeRoster:
 		return []string{"subject", "principal", "kind", "node"}
 	}
 	return nil
@@ -1060,7 +1061,7 @@ func ParseRecord(data []byte) (*RecordDraft, error) {
 		return nil, err
 	} else if ok {
 		h.Item = item
-	} else if typ == record.TypeBinding || typ == record.TypeAssertion {
+	} else if typ == record.TypeBinding || typ == record.TypeAssertion || typ == record.TypeRoster {
 		h.Item = "-"
 	} else {
 		return nil, errAt("F06", "item", "missing required field %q", "item")
@@ -1069,7 +1070,7 @@ func ParseRecord(data []byte) (*RecordDraft, error) {
 		return nil, err
 	} else if ok {
 		h.Terms = tm
-	} else if typ == record.TypeBinding || typ == record.TypeAssertion {
+	} else if typ == record.TypeBinding || typ == record.TypeAssertion || typ == record.TypeRoster {
 		h.Terms = [32]byte{}
 	} else {
 		return nil, errAt("F06", "terms", "missing required field %q", "terms")
@@ -1232,7 +1233,7 @@ func ParseRecord(data []byte) (*RecordDraft, error) {
 		if h.Grant, err = reqDigest(root, "grant", ""); err != nil {
 			return nil, err
 		}
-	case record.TypeAssertion:
+	case record.TypeAssertion, record.TypeRoster:
 		if h.Subject, err = reqKey(root, "subject", ""); err != nil {
 			return nil, err
 		}

@@ -282,29 +282,33 @@ func (c *checker) checkM4(it *ItemState, acc *AcceptanceState) CheckResult {
 		if !bytes.Equal(ac.Value, sc.Value) {
 			return failCheck("M-4/condition-value")
 		}
-		if ac.Mark == 1 {
-			if ac.Evidence == nil {
-				return failCheck("M-4/evidence-missing")
-			}
-			ref := c.getRef(*ac.Evidence)
-			if ref == nil || ref.rec == nil {
-				return unknownCheck("M-4/evidence-missing", *ac.Evidence)
-			}
-			if ref.rec.Digest() != *ac.Evidence || ref.rec.Verify() != nil {
-				return failCheck("M-4/evidence-invalid")
-			}
-		}
-		if sc.Need == 2 {
-			if it.RosterKind == 0 {
-				return failCheck("M-4/verified-need-unsupported")
-			}
-			return unknownCheck("M-4/verified-need-unsupported")
+		if sc.Need == 2 && it.RosterKind == 0 {
+			// A "verified" need under no roster always fails (6.5).
+			return failCheck("M-4/verified-need-unsupported")
 		}
 		switch ac.Mark {
 		case 1:
-			// Supported cites evidence the checker holds and verifies.
+			// Supported cites evidence the checker holds and verifies (A6).
+			if ac.Evidence == nil {
+				return failCheck("M-4/evidence-missing")
+			}
+			mr := c.verifyMarkEvidence(r, *ac.Evidence, markCondition, ab.Role, sc.Name, ac.Value)
+			switch mr.status {
+			case rPass:
+				if sc.Need == 2 && mr.condNeed < 2 {
+					return failCheck("M-4/evidence-invalid")
+				}
+			case rFail:
+				res := failCheck("M-4/evidence-invalid")
+				res.Outside = mr.outside
+				return res
+			default:
+				return unknownCheck("M-4/evidence-missing", *ac.Evidence)
+			}
 		case 2:
-			// declared suffices
+			if sc.Need == 2 {
+				return failCheck("M-4/condition-mark")
+			}
 		default:
 			return failCheck("M-4/condition-unknown")
 		}
@@ -501,21 +505,11 @@ func (c *checker) checkM5(it *ItemState, acc *AcceptanceState) CheckResult {
 		return unknownCheck("M-5/offer-missing", r.Header.OfferDigest)
 	}
 	offer := ref.rec
-	rosterKind := byte(0)
-	for _, k := range []byte{it.RosterKind, offer.Header.Roster.Kind, r.Header.Roster.Kind} {
-		if k != 0 {
-			if k == 2 {
-				rosterKind = 2
-			} else if rosterKind == 0 {
-				rosterKind = k
-			}
-		}
-	}
-	if rosterKind != 0 {
-		if rosterKind == 2 {
-			return unknownCheck("M-5/task-roster-evidence")
-		}
-		return unknownCheck("M-5/roster-unsupported")
+	switch r.Header.Roster.Kind {
+	case 2:
+		return unknownCheck("M-5/task-roster-unavailable")
+	case 1:
+		return c.checkM5Roster(it, acc, offer)
 	}
 	if offer.Payload == nil {
 		return unknownCheck("M-5/offer-body-missing", offer.Header.Body)
@@ -792,7 +786,7 @@ func (c *checker) checkM8(it *ItemState, acc *AcceptanceState) CheckResult {
 		return unknownCheck("M-8/offer-missing", r.Header.OfferDigest)
 	}
 	offer := ref.rec
-	if it.RosterKind != 0 || offer.Header.Roster.Kind != 0 || r.Header.Roster.Kind != 0 {
+	if r.Header.Roster.Kind == 2 {
 		return unknownCheck("M-8/roster-unsupported")
 	}
 	if offer.Payload == nil {
@@ -802,16 +796,14 @@ func (c *checker) checkM8(it *ItemState, acc *AcceptanceState) CheckResult {
 	if !ok {
 		return unknownCheck("M-8/body-missing")
 	}
+	if r.Header.Roster.Kind == 1 {
+		return c.checkM8Roster(it, r, offer, ob)
+	}
 	if ob.OfferTerms == nil {
 		return failCheck("M-8/offer-terms-missing")
 	}
-	res, missing := c.bindingCheck(offer.Header.Signer, offer.Header.Binding)
-	if res.Status == grant.Fail {
-		return failCheck("M-8/" + res.Reason)
-	}
-	if res.Status == grant.Unknown {
-		return unknownCheck("M-8/"+res.Reason, missing...)
-	}
+	// No-roster branch: offering floor G1, accepting floor max(G1, D(X)) with
+	// X from the offer-terms exposed and disclosed levels.
 	maxLevel := byte(0)
 	for _, e := range ob.OfferTerms.Exposed {
 		if e.Level > maxLevel {
@@ -823,8 +815,80 @@ func (c *checker) checkM8(it *ItemState, acc *AcceptanceState) CheckResult {
 			maxLevel = d.Level
 		}
 	}
-	if maxLevel > 1 {
-		return unknownCheck("M-8/higher-floor-unsupported")
+	var results []CheckResult
+	results = append(results, gradeCheck(c.gradeEvidence(offer, offer.Header.Signer, 1, 0)))
+	results = append(results, gradeCheck(c.gradeEvidence(r, r.Header.Signer, 1, int(maxLevel))))
+	return combineChecks(results)
+}
+
+func gradeCheck(gr gradeResult) CheckResult {
+	switch gr.status {
+	case rPass:
+		return passCheck()
+	case rFail:
+		return failCheck("M-8/" + gr.reason)
+	default:
+		return unknownCheck("M-8/"+gr.reason, gr.missing...)
+	}
+}
+
+// checkM8Roster is A5: offering floor F at the offer, accepting floor max(F, D)
+// at the acceptance where X gives D.
+func (c *checker) checkM8Roster(it *ItemState, r *record.Record, offer *record.Record, ob *record.OfferBody) CheckResult {
+	if r.Payload == nil {
+		return unknownCheck("M-8/body-missing", r.Header.Body)
+	}
+	ab, ok := r.Payload.(*record.AcceptanceBody)
+	if !ok {
+		return unknownCheck("M-8/body-missing", r.Header.Body)
+	}
+	terms, ok := c.termsOfOrigin(it)
+	if !ok {
+		return unknownCheck("M-8/terms-missing")
+	}
+	if ob.Stage >= uint64(len(terms.Stages)) {
+		return failCheck("M-8/stage-range")
+	}
+	F := int(terms.Stages[ob.Stage].Floor)
+	var results []CheckResult
+	results = append(results, gradeCheck(c.gradeEvidence(offer, offer.Header.Signer, F, 0)))
+	X := c.dataExposureLevel(it, offer, r, ab, terms)
+	results = append(results, gradeCheck(c.gradeEvidence(r, r.Header.Signer, F, int(X))))
+	return combineChecks(results)
+}
+
+func combineChecks(rs []CheckResult) CheckResult {
+	var mismatch, inside, outside, unknown *CheckResult
+	for i := range rs {
+		ch := &rs[i]
+		switch ch.Value {
+		case "fail":
+			if ch.Mismatch {
+				if mismatch == nil {
+					mismatch = ch
+				}
+			} else if !ch.Outside {
+				if inside == nil {
+					inside = ch
+				}
+			} else if outside == nil {
+				outside = ch
+			}
+		case "unknown":
+			if unknown == nil {
+				unknown = ch
+			}
+		}
+	}
+	switch {
+	case mismatch != nil:
+		return *mismatch
+	case inside != nil:
+		return *inside
+	case outside != nil:
+		return *outside
+	case unknown != nil:
+		return *unknown
 	}
 	return passCheck()
 }

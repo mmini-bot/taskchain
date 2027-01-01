@@ -1,0 +1,37 @@
+f009-roster-negatives
+
+Blueprint: DESIGN-M3 A8 O1, negative roster cases. One item "task-9" per
+variant: G3 roster kind 1, issuer K_C, stage 0 "analyst" floor 3, stage
+condition c1 at need 2; H origins and offers to A; A accepts (r3) with
+permission source 2 and condition c1 supported citing entry E_A. Trust holds
+b_C, the roster entries, issuer assertions aH and aA, the coordinator pin,
+policies.json (empty) and placements.
+
+Variants (reader H, each a step):
+  1-missing    E_A is not held: M-5 unknown (roster-entry-missing), M-4
+               unknown on the need-2 condition, M-8 passes on assertions;
+               Pending; assignee H; exit 1.
+  2-role       E_A holds only role "reviewer"; M-5 fails (role-not-held);
+               Rejected; exit 2.
+  3-grade      E_A grade 2 is below the stage floor G3 (its grade combines
+               with the assertion to the lowest grade 2); M-8 fails
+               (floor-not-met); Rejected; exit 2.
+  4-stale      E_A has freshness c@t1 and a placement puts r3 after c@t1;
+               M-5 fails (roster/stale); Rejected; exit 2.
+  5-later      a version 2 entry for the same subject differs in a used
+               field (grade 4) with no effective point; M-5 unknown
+               (roster/superseded-unordered); Pending; exit 1.
+  6-equiv      a second authenticated version 1 entry E_A2 shares subject A
+               with a different record digest; equivocation outside r3's
+               history; M-5 fail outside the history -> Pending; exit 1.
+  6b-equiv-relied  the same with --relied r3 -> Mismatch; exit 3.
+  7-conflict   E_A freshness c@t1 with r3 placed both after and before it;
+               M-5 unknown (roster/placement-conflict); Pending; exit 1.
+  8-grant      E_A source is H's standing grant to B (not the acceptor);
+               the acceptance and offer cite it; M-5 fails
+               (no-positive-grant); Rejected; exit 2.
+
+Record labels and salts (8.1): b_C body; bH0 body; g1 body; E_H body;
+E_A body; E_B body; E_A_v2 body; E_A2 body; bH body; bA body; aH body;
+aA body; r0 body, terms; r1 body; r3 body; r1 material:disc; roster
+material:roster.

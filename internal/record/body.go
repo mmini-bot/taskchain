@@ -234,6 +234,37 @@ type AssertionBody struct {
 	Freshness *Freshness
 }
 
+// RosterCondition is one condition an entry's role states.
+type RosterCondition struct {
+	Name  string
+	Need  byte
+	Value []byte
+}
+
+// RosterRole is one role an entry grants, with its data level and conditions.
+type RosterRole struct {
+	Role       string
+	Level      byte
+	Conditions []RosterCondition
+}
+
+// Effective is the point where a roster version takes effect.
+type Effective struct {
+	Clock string
+	Point string
+}
+
+// RosterBody is the body of a type 20 roster extract record (entry).
+type RosterBody struct {
+	Salt      []byte
+	Grade     byte
+	Anchored  *byte
+	Roles     []RosterRole
+	Source    [32]byte
+	Freshness *Freshness
+	Effective *Effective
+}
+
 type OriginBody struct {
 	Salt  []byte
 	Terms Terms
@@ -803,6 +834,68 @@ func bodyFields(t Type, payload any) ([]canon.Field, error) {
 			)
 		}
 		return []canon.Field{saltField(b.Salt), freshField}, nil
+
+	case TypeRoster:
+		var b RosterBody
+		switch v := payload.(type) {
+		case *RosterBody:
+			b = *v
+		case RosterBody:
+			b = v
+		default:
+			return nil, fmt.Errorf("record: roster body payload has type %T", payload)
+		}
+		roleElems := make([]canon.Field, 0, len(b.Roles))
+		for _, role := range b.Roles {
+			condElems := make([]canon.Field, 0, len(role.Conditions))
+			for _, c := range role.Conditions {
+				condElems = append(condElems, canon.ElemStruct(
+					canon.FText(1, c.Name),
+					canon.FEnum(2, c.Need),
+					canon.FBytes(3, c.Value),
+				))
+			}
+			condsSorted, err := canon.SortSet(condElems)
+			if err != nil {
+				return nil, err
+			}
+			roleElems = append(roleElems, canon.ElemStruct(
+				canon.FText(1, role.Role),
+				canon.FEnum(2, role.Level),
+				canon.FList(3, condsSorted...),
+			))
+		}
+		rolesSorted, err := canon.SortSet(roleElems)
+		if err != nil {
+			return nil, err
+		}
+		var freshField canon.Field
+		if b.Freshness == nil {
+			freshField = canon.FAbsent(6)
+		} else {
+			freshField = canon.FStruct(6,
+				canon.FText(1, b.Freshness.Clock),
+				canon.FText(2, b.Freshness.Until),
+			)
+		}
+		var effField canon.Field
+		if b.Effective == nil {
+			effField = canon.FAbsent(7)
+		} else {
+			effField = canon.FStruct(7,
+				canon.FText(1, b.Effective.Clock),
+				canon.FText(2, b.Effective.Point),
+			)
+		}
+		return []canon.Field{
+			saltField(b.Salt),
+			canon.FEnum(2, b.Grade),
+			optEnum(3, b.Anchored),
+			canon.FList(4, rolesSorted...),
+			canon.FDigest(5, b.Source),
+			freshField,
+			effField,
+		}, nil
 	}
 	return nil, fmt.Errorf("record: unknown record type %d", t)
 }
@@ -1219,6 +1312,48 @@ func decodeBodyFields(t Type, fields []canon.Field) (any, error) {
 			b.Freshness = &Freshness{
 				Clock: textOf(findField(ffs, 1)),
 				Until: textOf(findField(ffs, 2)),
+			}
+		}
+		return b, nil
+	case TypeRoster:
+		b := &RosterBody{
+			Salt:     salt,
+			Grade:    findField(fields, 2).Enum,
+			Anchored: enumPtrOf(findField(fields, 3)),
+			Source:   digestOf(findField(fields, 5)),
+		}
+		rolesField := findField(fields, 4)
+		b.Roles = make([]RosterRole, 0, len(rolesField.Elems))
+		for _, re := range rolesField.Elems {
+			rf := re.Fields
+			condField := findField(rf, 3)
+			conds := make([]RosterCondition, 0, len(condField.Elems))
+			for _, ce := range condField.Elems {
+				cf := ce.Fields
+				conds = append(conds, RosterCondition{
+					Name:  textOf(findField(cf, 1)),
+					Need:  findField(cf, 2).Enum,
+					Value: bytesOf(findField(cf, 3)),
+				})
+			}
+			b.Roles = append(b.Roles, RosterRole{
+				Role:       textOf(findField(rf, 1)),
+				Level:      findField(rf, 2).Enum,
+				Conditions: conds,
+			})
+		}
+		if ff := findField(fields, 6); ff.Kind != canon.KindAbsent {
+			ffs := ff.Fields
+			b.Freshness = &Freshness{
+				Clock: textOf(findField(ffs, 1)),
+				Until: textOf(findField(ffs, 2)),
+			}
+		}
+		if ef := findField(fields, 7); ef.Kind != canon.KindAbsent {
+			efs := ef.Fields
+			b.Effective = &Effective{
+				Clock: textOf(findField(efs, 1)),
+				Point: textOf(findField(efs, 2)),
 			}
 		}
 		return b, nil

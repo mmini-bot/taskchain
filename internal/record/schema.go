@@ -19,6 +19,7 @@ const (
 	TypeGrant          Type = 17
 	TypeWithdrawal     Type = 18
 	TypeAssertion      Type = 19
+	TypeRoster         Type = 20
 )
 
 var typeNames = map[Type]string{
@@ -35,6 +36,7 @@ var typeNames = map[Type]string{
 	TypeGrant:          "grant",
 	TypeWithdrawal:     "withdrawal",
 	TypeAssertion:      "assertion",
+	TypeRoster:         "roster",
 }
 
 // Name returns the record type's name used in signing and digest domains.
@@ -47,16 +49,16 @@ func (t Type) Valid() bool {
 }
 
 // IsStanding reports whether t is a standing record (binding, grant,
-// withdrawal, assertion), which may have an empty prev list.
+// withdrawal, assertion, roster), which may have an empty prev list.
 func (t Type) IsStanding() bool {
 	switch t {
-	case TypeBinding, TypeGrant, TypeWithdrawal, TypeAssertion:
+	case TypeBinding, TypeGrant, TypeWithdrawal, TypeAssertion, TypeRoster:
 		return true
 	}
 	return false
 }
 
-var validTypes = []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 19}
+var validTypes = []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 19, 20}
 
 func specPolicies() []canon.Spec {
 	return []canon.Spec{
@@ -279,7 +281,7 @@ func headerSpecs(t Type) []canon.Spec {
 		)
 	case TypeWithdrawal:
 		s = append(s, canon.DigestSpec(16, "grant", false))
-	case TypeAssertion:
+	case TypeAssertion, TypeRoster:
 		s = append(s,
 			canon.KeySpec(16, "subject", false),
 			canon.TextSpec(17, "principal", false),
@@ -390,6 +392,33 @@ func bodySpecs(t Type) []canon.Spec {
 			canon.TextSpec(2, "until", false),
 		}
 		s = append(s, canon.StructSpec(2, "freshness", true, freshness))
+	case TypeRoster:
+		cond := []canon.Spec{
+			canon.TextSpec(1, "name", false),
+			canon.EnumSpec(2, "need", false, 1, 2),
+			canon.BytesSpec(3, "value", false),
+		}
+		role := []canon.Spec{
+			canon.TextSpec(1, "role", false),
+			canon.EnumSpec(2, "level", false, 0, 1, 2, 3),
+			canon.StructListSpec(3, "conditions", false, true, 0, 0, cond),
+		}
+		freshness := []canon.Spec{
+			canon.TextSpec(1, "clock", false),
+			canon.TextSpec(2, "until", false),
+		}
+		effective := []canon.Spec{
+			canon.TextSpec(1, "clock", false),
+			canon.TextSpec(2, "point", false),
+		}
+		s = append(s,
+			canon.EnumSpec(2, "grade", false, 0, 1, 2, 3, 4),
+			canon.EnumSpec(3, "anchored", true, 1),
+			canon.StructListSpec(4, "roles", false, true, 0, 0, role),
+			canon.DigestSpec(5, "source", false),
+			canon.StructSpec(6, "freshness", true, freshness),
+			canon.StructSpec(7, "effective", true, effective),
+		)
 	}
 	return s
 }

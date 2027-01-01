@@ -34,6 +34,9 @@ func TestFixtureCLIReports(t *testing.T) {
 				if c.Exchanged {
 					args = append(args, "--exchanged")
 				}
+				for _, r := range c.Relied {
+					args = append(args, "--relied", r)
+				}
 				code, out, errOut := runCLI(args...)
 				if code != c.Exit {
 					t.Fatalf("check exit %d, want %d: %s\nreport: %s", code, c.Exit, errOut, out)

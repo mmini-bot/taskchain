@@ -59,6 +59,8 @@ func recordTypeByName(name string) (record.Type, bool) {
 		return record.TypeWithdrawal, true
 	case "assertion":
 		return record.TypeAssertion, true
+	case "roster":
+		return record.TypeRoster, true
 	}
 	return 0, false
 }

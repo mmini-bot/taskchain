@@ -58,7 +58,8 @@ type Placement struct {
 	Side   string
 }
 
-// Entry is a parsed assertion or grant/withdrawal trust record.
+// Entry is a parsed assertion, grant/withdrawal, roster entry or issuer
+// binding trust record.
 type Entry struct {
 	Digest      [32]byte
 	File        string
@@ -73,6 +74,8 @@ type Trust struct {
 	Placements  []Placement
 	Assertions  map[[32]byte]*Entry
 	Grants      map[[32]byte]*Entry // grants and withdrawals
+	Rosters     map[[32]byte]*Entry // type 20 roster entries
+	Bindings    map[[32]byte]*Entry // issuer bindings held with rosters
 	Files       []File
 	Ignored     []Ignored
 	Errors      []Diagnostic
@@ -87,6 +90,8 @@ func Load(dir string) (*Trust, error) {
 	t := &Trust{
 		Assertions: map[[32]byte]*Entry{},
 		Grants:     map[[32]byte]*Entry{},
+		Rosters:    map[[32]byte]*Entry{},
+		Bindings:   map[[32]byte]*Entry{},
 	}
 	info, err := os.Stat(dir)
 	if err != nil {
@@ -143,8 +148,8 @@ func Load(dir string) (*Trust, error) {
 			}
 		default:
 			switch {
-			case strings.HasPrefix(rel, "rosters/"):
-				t.Ignored = append(t.Ignored, Ignored{File: rel, Reason: "ignored/before-m3"})
+			case strings.HasPrefix(rel, "rosters/") && strings.HasSuffix(rel, ".tcr") && !strings.Contains(strings.TrimPrefix(rel, "rosters/"), "/"):
+				t.addTrustRecord(rel, "rosters", data)
 			case strings.HasPrefix(rel, "assertions/") && strings.HasSuffix(rel, ".tcr") && !strings.Contains(strings.TrimPrefix(rel, "assertions/"), "/"):
 				t.addTrustRecord(rel, "assertions", data)
 			case strings.HasPrefix(rel, "grants/") && strings.HasSuffix(rel, ".tcr") && !strings.Contains(strings.TrimPrefix(rel, "grants/"), "/"):
@@ -213,11 +218,28 @@ func (t *Trust) addTrustRecord(rel, dir string, data []byte) {
 		t.Errors = append(t.Errors, Diagnostic{Code: "F18", File: rel})
 		return
 	}
+	if dir == "rosters" {
+		if rec.Header.Type != record.TypeRoster && rec.Header.Type != record.TypeBinding {
+			t.Errors = append(t.Errors, Diagnostic{Code: "F18", File: rel})
+			return
+		}
+		if len(rec.Body) == 0 {
+			t.Errors = append(t.Errors, Diagnostic{Code: "F18", File: rel})
+			return
+		}
+	}
 	e := &Entry{Digest: dg, File: rel, Record: rec, BodyPresent: len(rec.Body) > 0}
-	if dir == "assertions" {
+	switch dir {
+	case "assertions":
 		t.Assertions[dg] = e
-	} else {
+	case "grants":
 		t.Grants[dg] = e
+	case "rosters":
+		if rec.Header.Type == record.TypeRoster {
+			t.Rosters[dg] = e
+		} else {
+			t.Bindings[dg] = e
+		}
 	}
 	t.addFile(rel, data)
 }

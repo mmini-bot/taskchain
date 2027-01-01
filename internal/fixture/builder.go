@@ -31,11 +31,12 @@ type File struct {
 type ExpectedCase struct {
 	Fixture    string // fixture directory name
 	Reader     string // readers/<Reader>
-	Step       string // readers/<Reader>/<Step>
+	Step       string // readers/<Step>
 	Report     string // expected/<Report>
 	PeerReport string // expected/<PeerReport> passed with -c, or ""
 	Exchanged  bool   // --exchanged
-	Exit       int    // expected exit code
+	Relied     []string
+	Exit       int // expected exit code
 }
 
 // Builder accumulates fixture files, keys, records and expected cases.
@@ -56,6 +57,7 @@ type expectedSpec struct {
 	report     string
 	peerReport string
 	exchanged  bool
+	relied     []string
 	exit       int
 }
 
@@ -146,25 +148,36 @@ func digestName(r *record.Record) string {
 
 // binding builds a signature binding statement for party with record label.
 func (b *Builder) binding(k *keys.Key, label, party string) *record.Record {
-	h := record.Header{
-		V: 1, Type: record.TypeBinding, Item: "-", Signer: k.Public(),
-		Roster: record.Roster{Kind: 0}, HLevel: 1, BLevel: 1,
-		Party: party,
-	}
 	facts := make([]record.Fact, 6)
 	for i := range facts {
 		facts[i] = record.Fact{Mark: 2}
+	}
+	return b.bindingFacts(k, label, party, record.Roster{Kind: 0}, facts)
+}
+
+// bindingFacts builds a binding statement with explicit facts and roster.
+func (b *Builder) bindingFacts(k *keys.Key, label, party string, roster record.Roster, facts []record.Fact) *record.Record {
+	h := record.Header{
+		V: 1, Type: record.TypeBinding, Item: "-", Signer: k.Public(),
+		Roster: roster, HLevel: 1, BLevel: 1,
+		Party: party,
 	}
 	return sign(k, h, &record.BindingBody{Salt: b.Salt(label, "body"), Facts: facts})
 }
 
 // assertion builds an issuer assertion (trust evidence) for a party key.
 func (b *Builder) assertion(issuer *keys.Key, label string, subject [32]byte, principal string) *record.Record {
+	return b.assertionFull(issuer, label, subject, principal, 1, "", false)
+}
+
+// assertionFull builds an issuer assertion with the given kind and optional node.
+func (b *Builder) assertionFull(issuer *keys.Key, label string, subject [32]byte, principal string, kind byte, node string, nodeSet bool) *record.Record {
 	h := record.Header{
 		V: 1, Type: record.TypeAssertion, Item: "-", Signer: issuer.Public(),
 		Binding: record.Digest("taskchain/v1/fixture-binding", []byte(b.name+"\x00"+label)),
 		Roster:  record.Roster{Kind: 0}, HLevel: 1, BLevel: 1,
-		Subject: subject, Principal: principal, AssertionKind: 1,
+		Subject: subject, Principal: principal, AssertionKind: kind,
+		Node: node, NodeSet: nodeSet,
 	}
 	return sign(issuer, h, &record.AssertionBody{Salt: b.Salt(label, "body")})
 }
@@ -194,10 +207,21 @@ type trustPin struct {
 }
 
 type trustConfig struct {
-	Issuers    []trustIssuer
-	Pins       []trustPin
-	Assertions []*record.Record
-	Grants     []*record.Record
+	Issuers         []trustIssuer
+	Pins            []trustPin
+	Assertions      []*record.Record
+	Grants          []*record.Record
+	Rosters         []*record.Record // type 20 entries and issuer bindings
+	Placements      []trustPlacement
+	EmptyPolicies   bool
+	EmptyPlacements bool
+}
+
+type trustPlacement struct {
+	Clock  string
+	Point  string
+	Record [32]byte
+	Side   string
 }
 
 func (b *Builder) putTrust(rel string, cfg trustConfig) {
@@ -216,7 +240,7 @@ func (b *Builder) putTrust(rel string, cfg trustConfig) {
 		}
 		b.addFile(rel+"/issuers.json", data, 0o644)
 	}
-	if len(cfg.Pins) > 0 {
+	if len(cfg.Pins) > 0 || cfg.EmptyPolicies {
 		arr := make([]any, 0, len(cfg.Pins))
 		for _, p := range cfg.Pins {
 			arr = append(arr, map[string]any{
@@ -231,6 +255,22 @@ func (b *Builder) putTrust(rel string, cfg trustConfig) {
 		}
 		b.addFile(rel+"/policies.json", data, 0o644)
 	}
+	if cfg.EmptyPlacements || len(cfg.Placements) > 0 {
+		arr := make([]any, 0, len(cfg.Placements))
+		for _, p := range cfg.Placements {
+			arr = append(arr, map[string]any{
+				"clock":  p.Clock,
+				"point":  p.Point,
+				"record": hex.EncodeToString(p.Record[:]),
+				"side":   p.Side,
+			})
+		}
+		data, err := canon.EncodeJSON(map[string]any{"placements": arr})
+		if err != nil {
+			panic(err)
+		}
+		b.addFile(rel+"/placements.json", data, 0o644)
+	}
 	if len(cfg.Assertions) > 0 {
 		b.addDir(rel + "/assertions")
 		for _, r := range cfg.Assertions {
@@ -241,6 +281,12 @@ func (b *Builder) putTrust(rel string, cfg trustConfig) {
 		b.addDir(rel + "/grants")
 		for _, r := range cfg.Grants {
 			b.addFile(rel+"/grants/"+digestName(r)+".tcr", mustEncode(r), 0o644)
+		}
+	}
+	if len(cfg.Rosters) > 0 {
+		b.addDir(rel + "/rosters")
+		for _, r := range cfg.Rosters {
+			b.addFile(rel+"/rosters/"+digestName(r)+".tcr", mustEncode(r), 0o644)
 		}
 	}
 }
@@ -325,7 +371,7 @@ func (b *Builder) freezeExpected(outDir string) error {
 			}
 			reports = append(reports, data)
 		}
-		opts := check.Options{Exchanged: c.exchanged}
+		opts := check.Options{Exchanged: c.exchanged, Relied: c.relied}
 		res, err := check.Check(bun, tr, reports, opts)
 		if err != nil {
 			return fmt.Errorf("check %s/%s: %w", c.reader, c.step, err)
@@ -342,6 +388,7 @@ func (b *Builder) freezeExpected(outDir string) error {
 			Report:     c.report,
 			PeerReport: c.peerReport,
 			Exchanged:  c.exchanged,
+			Relied:     c.relied,
 			Exit:       c.exit,
 		})
 	}
@@ -386,7 +433,7 @@ func (b *Builder) freezeExpectedInPlace(outDir string) error {
 			}
 			reports = append(reports, data)
 		}
-		res, err := check.Check(bun, tr, reports, check.Options{Exchanged: c.exchanged})
+		res, err := check.Check(bun, tr, reports, check.Options{Exchanged: c.exchanged, Relied: c.relied})
 		if err != nil {
 			return fmt.Errorf("check %s/%s: %w", c.reader, c.step, err)
 		}
@@ -408,6 +455,7 @@ func (b *Builder) freezeExpectedInPlace(outDir string) error {
 			Report:     c.report,
 			PeerReport: c.peerReport,
 			Exchanged:  c.exchanged,
+			Relied:     c.relied,
 			Exit:       c.exit,
 		})
 	}

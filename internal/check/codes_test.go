@@ -15,12 +15,12 @@ import (
 
 // codePattern is the DESIGN.md 3.10 reason code shape: RULE/slug where RULE is
 // a record type or M-1 to M-8 and slug is [a-z0-9-]{1,32}.
-var codePattern = regexp.MustCompile(`^(origin|offer|acceptance|refusal|release-request|release|completion|report|closure|binding|grant|withdrawal|assertion|M-[1-8])/([a-z0-9-]{1,32})$`)
+var codePattern = regexp.MustCompile(`^(origin|offer|acceptance|refusal|release-request|release|completion|report|closure|binding|grant|withdrawal|assertion|roster|M-[1-8])/([a-z0-9-]{1,32})$`)
 
 // codeCandidatePattern is broader than codePattern: it matches anything that
 // looks like an attempt at a reason code, so a malformed slug is reported
 // instead of silently ignored.
-var codeCandidatePattern = regexp.MustCompile(`^(origin|offer|acceptance|refusal|release-request|release|completion|report|closure|binding|grant|withdrawal|assertion|M-[1-8])/(.+)$`)
+var codeCandidatePattern = regexp.MustCompile(`^(origin|offer|acceptance|refusal|release-request|release|completion|report|closure|binding|grant|withdrawal|assertion|roster|M-[1-8])/(.+)$`)
 
 type sourceLiterals struct {
 	// all holds every string literal in the package sources.
@@ -191,6 +191,16 @@ func usedReasonCodes(t *testing.T) map[string]bool {
 			// not a RULE in the v1 code shape.
 		default:
 			t.Errorf("unexpected dynamic suffix %q in evalValidity", s)
+		}
+	}
+	// Roster stage B step 1 suffixes are formed with the citer's type name.
+	for _, list := range checkLits.slash {
+		for _, s := range list {
+			if s == "/roster-regressed" || s == "/roster-digest-differs" {
+				for _, typ := range historyMissingTypes {
+					add(typ + s)
+				}
+			}
 		}
 	}
 	return codes

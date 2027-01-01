@@ -118,6 +118,12 @@ func sortDiagnostics(ds []Diagnostic) {
 
 func (b *Bundle) addFile(rel string, data []byte) {
 	rec, err := record.ParseUnverified(data)
+	if err == nil && rec.Header.Type == record.TypeRoster {
+		// A roster extract record in a bundle is trust evidence only: it is
+		// ignored and listed (DESIGN-M3 A0, A1).
+		b.Ignored = append(b.Ignored, Ignored{File: rel, Reason: "ignored/trust-only"})
+		return
+	}
 	entry := &Entry{File: rel}
 	var firstErr *Diagnostic
 	parseCode := ""

@@ -376,3 +376,70 @@ func TestGrantItemSyntaxAndEnvelopeKeys(t *testing.T) {
 		t.Fatalf("offer-terms keys lost: %+v", pot.Limits.Disclosure)
 	}
 }
+
+func TestRosterHeaderAndAnchoredSemantics(t *testing.T) {
+	key, err := keys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := key.Public()
+	// Roster issuer must equal the signer.
+	h := Header{
+		V: 1, Type: TypeRoster, Item: "-", Signer: pub, Binding: d32(2),
+		Roster: Roster{Kind: 1, Issuer: d32(9), ID: "r", Version: 1, Digest: d32(8), Entry: "e"},
+		HLevel: 1, BLevel: 1, Subject: d32(1), Principal: "p", AssertionKind: 1,
+	}
+	if _, err := Sign(h, &RosterBody{Salt: filled(16, 1), Grade: 3}, key); err == nil {
+		t.Fatal("roster issuer differing from signer accepted")
+	} else if e, ok := err.(*Error); !ok || e.Code != "F11" || !strings.Contains(e.Msg, "issuer") {
+		t.Fatalf("got %v, want F11 issuer", err)
+	}
+	// Roster must cite a kind 1 roster.
+	h2 := h
+	h2.Roster = Roster{Kind: 0}
+	if _, err := Sign(h2, &RosterBody{Salt: filled(16, 1), Grade: 3}, key); err == nil {
+		t.Fatal("roster record with kind 0 accepted")
+	} else if e, ok := err.(*Error); !ok || e.Code != "F11" || !strings.Contains(e.Msg, "org roster") {
+		t.Fatalf("got %v, want F11 org roster", err)
+	}
+	// ok header
+	okH := Header{
+		V: 1, Type: TypeRoster, Item: "-", Signer: pub, Binding: d32(2),
+		Roster: Roster{Kind: 1, Issuer: pub, ID: "r", Version: 1, Digest: d32(8), Entry: "e"},
+		HLevel: 1, BLevel: 1, Subject: d32(1), Principal: "p", AssertionKind: 1,
+	}
+	// anchored only with grade 2.
+	anchored := byte(1)
+	rec, err := Sign(okH, &RosterBody{Salt: filled(16, 1), Grade: 3, Anchored: &anchored}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := rec.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(file); err == nil {
+		t.Fatal("anchored with grade 3 accepted")
+	} else if e, ok := err.(*Error); !ok || e.Code != "F09" || !strings.Contains(e.Msg, "anchored") {
+		t.Fatalf("got %v, want F09 anchored", err)
+	}
+	// Duplicate role names are allowed at the format layer (they fail
+	// authentication in the checker, A1); distinct elements are required.
+	rec, err = Sign(okH, &RosterBody{
+		Salt: filled(16, 1), Grade: 2, Anchored: &anchored,
+		Roles: []RosterRole{
+			{Role: "analyst", Level: 1, Conditions: []RosterCondition{{Name: "c1", Need: 2, Value: []byte("a")}}},
+			{Role: "analyst", Level: 2, Conditions: []RosterCondition{{Name: "c1", Need: 2, Value: []byte("b")}}},
+		},
+	}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err = rec.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(file); err != nil {
+		t.Fatalf("duplicate role names should parse: %v", err)
+	}
+}

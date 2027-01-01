@@ -33,10 +33,11 @@ and format code.
 
 - Records and bodies: `record-<type>.json`, `body-<type>.json` for origin,
   offer, acceptance, refusal, release-request, release, completion, report,
-  closure, binding, grant, withdrawal and assertion.
+  closure, binding, grant, withdrawal, assertion and roster (type 20).
 - Structs: `struct-<name>.json` covering declarations, stages/conditions,
   terms, envelope, limits, disclosure, offer-terms (including exposed field
   8 in `struct-exposed.json`), policies, points, effort/time, owner,
   dangerous, claims, permissions, scope, target, grant acts, lifetime,
-  freshness, roster, facts, window.
+  freshness, roster, facts, window. `body-roster.json` and
+  `record-roster.json` cover the type 20 roster extract record.
 - Frozen design vectors: `V-1.json`, `V-2.json`, `V-D8.json`, `V-D9.json`.

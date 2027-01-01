@@ -10,21 +10,24 @@ It defines a canonical record format (TC1), rules for signing and citing records
 and a checker that reads a bundle of records plus local trust evidence and
 reports the derived position (assignee, owner) with per-check verdicts.
 
-The design is in [`docs/DESIGN.md`](docs/DESIGN.md); the draft format and M2
+The design is in [`docs/DESIGN.md`](docs/DESIGN.md); the M3 roster-evidence
+addendum is in [`docs/DESIGN-M3.md`](docs/DESIGN-M3.md); the draft format and M2
 tooling are in [`docs/DRAFTS.md`](docs/DRAFTS.md).
 
 ## Status
 
-Milestone M2 is implemented: canonical encoding, records, bindings, keys and
-production signing (`keygen`, `bind`, `sign`, `grant`, `withdraw`), pack and
-unpack, the full grant lifecycle (own and derived sources with narrowing and
-cascade, withdrawals in the act's history / cited by it / held elsewhere,
-single-use allow consumption and ordering, single refusals, reader-placed
-`until` lifetimes), the offline checker (M-1 to M-8, roster branches unknown),
+Milestone M3 is implemented: canonical encoding, records including the type 20
+roster extract ("roster"), bindings, keys and production signing (`keygen`,
+`bind`, `sign`, `grant`, `withdraw`), pack and unpack, the full grant lifecycle
+(own and derived sources with narrowing and cascade, withdrawals in the act's
+history / cited by it / held elsewhere, single-use allow consumption and
+ordering, single refusals, reader-placed `until` lifetimes), trust rosters
+(`rosters/`, entries verified per A3), the offline checker with the roster
+branches of M-5 and M-8 (grade evidence, anchored G2, freshness and superseding
+by placement, equivocation) and supported marks citing entries or assertions,
 `before acting` with the `outside-envelope` report, test vectors, and fixtures
-f001-f008.
-
-Roster evidence and the G3 branches are M3.
+f001 (G3 handover Accepted) through f009 (roster negatives). A type 20 record
+inside a bundle is ignored and listed as `ignored/trust-only`.
 
 ## Build and test
 

@@ -56,7 +56,24 @@ func TestLoadTrustFiles(t *testing.T) {
 	write(t, root, "issuers.json", []byte(issuers))
 	write(t, root, "policies.json", []byte("{\"pins\":[]}\n"))
 	write(t, root, "placements.json", []byte("{\"placements\":[{\"clock\":\"c\",\"point\":\"p\",\"record\":\""+keyHex+"\",\"side\":\"before\"}]}\n"))
-	write(t, root, "rosters/extract.tcr", []byte("ignored"))
+	ros, err := record.Sign(record.Header{
+		V: 1, Type: record.TypeRoster, Item: "-", Signer: k.Public(), Binding: [32]byte{3},
+		Roster: record.Roster{Kind: 1, Issuer: k.Public(), ID: "r1", Version: 1, Digest: [32]byte{8}, Entry: "E"},
+		HLevel: 1, BLevel: 1,
+		Subject: [32]byte{2}, Principal: "p", AssertionKind: 1,
+	}, &record.RosterBody{
+		Salt:  make([]byte, 16),
+		Grade: 3,
+		Roles: []record.RosterRole{{Role: "analyst", Level: 1, Conditions: []record.RosterCondition{{Name: "c1", Need: 2, Value: []byte("v1")}}}},
+	}, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rosBytes, err := ros.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, root, "rosters/"+fmt.Sprintf("%x", ros.Digest())+".tcr", rosBytes)
 	write(t, root, "assertions/"+fmt.Sprintf("%x", rec.Digest())+".tcr", recBytes)
 	tr, err := Load(root)
 	if err != nil {
@@ -74,10 +91,13 @@ func TestLoadTrustFiles(t *testing.T) {
 	if len(tr.Assertions) != 1 {
 		t.Fatalf("assertions: %d", len(tr.Assertions))
 	}
-	if len(tr.Ignored) != 1 || tr.Ignored[0].Reason != "ignored/before-m3" {
+	if len(tr.Rosters) != 1 || tr.Rosters[ros.Digest()] == nil {
+		t.Fatalf("rosters: %+v", tr.Rosters)
+	}
+	if len(tr.Ignored) != 0 {
 		t.Fatalf("ignored: %+v", tr.Ignored)
 	}
-	if len(tr.Files) != 4 {
+	if len(tr.Files) != 5 {
 		t.Fatalf("files: %d", len(tr.Files))
 	}
 }
@@ -115,6 +135,16 @@ func TestLoadTrustMalformedIsF18(t *testing.T) {
 	}
 	if len(tr.Errors) != 1 || tr.Errors[0].Code != "F18" {
 		t.Fatalf("want F18, got %+v", tr.Errors)
+	}
+	// A non-roster record in rosters/ or a malformed one is F18.
+	root2 := t.TempDir()
+	write(t, root2, "rosters/deadbeef.tcr", []byte("not a record"))
+	tr2, err := Load(root2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr2.Errors) != 1 || tr2.Errors[0].Code != "F18" {
+		t.Fatalf("want F18 for malformed roster, got %+v", tr2.Errors)
 	}
 }
 
