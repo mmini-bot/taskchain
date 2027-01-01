@@ -1,0 +1,33 @@
+f007-single-use
+
+Blueprint: M2 single-use grant consumption (V68 analogue; DESIGN.md 5.2, 8.2).
+
+History (one item "task-7", G1 no-roster, terms with envelope and stage 0
+"analyst", exposed data L1, bindings bH and bA):
+  g1 H's single allow to A (count 1) for stage 0, act accept-role, key A;
+     scope accept analyst + read level 1 over data; source zero; no lifetime.
+  r0 origin by H.
+  r1 offer H->A stage 0 analyst citing r0 and g1.
+  r2 A refuses r1: the offer citation of g1 is non-counting, nothing used.
+  r3 offer H->A citing r0 and g1.
+  r4 A accepts r3 citing g1: Accepted, g1 used; assignee A; exit 0.
+Variant X (reader H/X): the bundle also holds r5 and r6x:
+  r5 a second instance of H's key (same seed) offers H->A citing g1, its
+     declared history omitting r3 and r4 (prev [r0]).
+  r6x A accepts r5 citing g1 and its previous set holds r4: r6x's history
+     contains r4's use of g1, so M-2 and M-5 fail; Rejected, assignee A;
+     exit 2.
+Variant Y (reader H/Y): the bundle holds r5 and r6y:
+  r6y A accepts r5 citing g1 without r4 in its history; r4 and r6y are
+     unordered uses of g1 on a fork: both Mismatch; exit 3.
+
+Record labels and salts (8.1):
+  bH body; bA body; g1 body; r0 body, terms;
+  r1 body, offer-terms; r2 body; r3 body, offer-terms; r4 body;
+  r5 body, offer-terms; r6x body; r6y body;
+  r1 material:disc; r1 material:data.
+
+Readers/steps:
+  H/1  base history; r4 Accepted, assignee A; exit 0.
+  H/X  base plus r5 and r6x; r6x Rejected (M-2 and M-5 fail), assignee A; exit 2.
+  H/Y  base plus r5 and r6y; r4 and r6y Mismatch (unordered single uses); exit 3.

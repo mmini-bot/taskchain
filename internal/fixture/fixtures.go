@@ -20,6 +20,8 @@ var defs = []fixtureDef{
 	{name: "f004-g1-transfer", build: buildF004},
 	{name: "f005-two-readers", build: buildF005},
 	{name: "f006-conflicting-acceptance", build: buildF006},
+	{name: "f007-single-use", build: buildF007},
+	{name: "f008-single-refusal", build: buildF008},
 }
 
 // Names returns the fixture directory names in order.

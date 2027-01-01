@@ -662,16 +662,6 @@ func (c *checker) validAcceptance(it *ItemState, r *record.Record, local bool) V
 	if r.Header.Signer != offer.Header.OfferReceiver {
 		return ValResult{State: Invalid, Reason: "acceptance/not-receiver"}
 	}
-	// A cited grant with a lifetime needs M2.
-	if b, ok := r.Payload.(*record.AcceptanceBody); ok {
-		for _, gd := range b.Permission.Grants {
-			if gr := c.getRec(gd); gr != nil && gr.Header.Type == record.TypeGrant {
-				if gr.Header.Lifetime.Kind != 0 || gr.Header.Lifetime.Clock != nil || gr.Header.Lifetime.Point != nil {
-					return ValResult{State: Unknown, Reason: "acceptance/lifetime-unsupported"}
-				}
-			}
-		}
-	}
 	return ValResult{State: Valid}
 }
 

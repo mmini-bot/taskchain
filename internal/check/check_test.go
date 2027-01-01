@@ -531,14 +531,29 @@ func TestM5FailNoPositiveGrant(t *testing.T) {
 	}
 }
 
-func TestM5UnknownSingleAllow(t *testing.T) {
+func TestM5SingleAllowUsedAccepted(t *testing.T) {
 	f := newFixture(t, fixtureCfg{singleAllow: true})
+	res := runCheck(t, f, Options{})
+	if res.ExitCode != 0 {
+		t.Fatalf("exit %d: %s", res.ExitCode, res.JSON)
+	}
+	acc := firstAcceptance(t, itemReport(t, res))
+	if v := checkValue(acc, "M-5"); v != "pass" {
+		t.Fatalf("M-5 = %s", v)
+	}
+	if acc["verdict"] != "accepted" {
+		t.Fatalf("verdict %v", acc["verdict"])
+	}
+}
+
+func TestM5WithdrawalHeldOutsideIsPending(t *testing.T) {
+	f := newFixture(t, fixtureCfg{withdrawn: true})
 	res := runCheck(t, f, Options{})
 	if res.ExitCode != 1 {
 		t.Fatalf("exit %d: %s", res.ExitCode, res.JSON)
 	}
 	acc := firstAcceptance(t, itemReport(t, res))
-	if v := checkValue(acc, "M-5"); v != "unknown" {
+	if v := checkValue(acc, "M-5"); v != "fail" {
 		t.Fatalf("M-5 = %s", v)
 	}
 	if acc["verdict"] != "pending" {
@@ -546,15 +561,19 @@ func TestM5UnknownSingleAllow(t *testing.T) {
 	}
 }
 
-func TestM5UnknownWithdrawal(t *testing.T) {
+func TestM5WithdrawalReliedIsMismatch(t *testing.T) {
 	f := newFixture(t, fixtureCfg{withdrawn: true})
-	res := runCheck(t, f, Options{})
-	if res.ExitCode != 1 {
+	ad := f.accept.Digest()
+	res := runCheck(t, f, Options{Relied: []string{hex.EncodeToString(ad[:])}})
+	if res.ExitCode != 3 {
 		t.Fatalf("exit %d: %s", res.ExitCode, res.JSON)
 	}
 	acc := firstAcceptance(t, itemReport(t, res))
-	if v := checkValue(acc, "M-5"); v != "unknown" {
+	if v := checkValue(acc, "M-5"); v != "fail" {
 		t.Fatalf("M-5 = %s", v)
+	}
+	if acc["verdict"] != "mismatch" {
+		t.Fatalf("verdict %v", acc["verdict"])
 	}
 }
 

@@ -607,7 +607,9 @@ func (c *checker) checkM5(it *ItemState, acc *AcceptanceState) CheckResult {
 		}
 		return unknownCheck("M-5/"+res.Reason, missing...)
 	}
-	// No single refusal of the act in the acceptance's history.
+	// No single refusal of the act in the acceptance's history, and at least
+	// one positive grant standing and matching (5.2, 6.5). Single refuse and
+	// single allow counts are evaluated under the full 5.2 lifecycle.
 	act := grant.Act{
 		Item:        it.ID,
 		Terms:       it.Origin.Header.Terms,
@@ -618,6 +620,36 @@ func (c *checker) checkM5(it *ItemState, acc *AcceptanceState) CheckResult {
 		Exposed:     ot.Exposed,
 	}
 	h := c.histOfItem(it, r.Digest())
+	var candidates []*record.Record
+	unknownReason := ""
+	var unknownMissing [][32]byte
+	hasPositive := false
+	for _, gd := range ab.Permission.Grants {
+		ref := c.getRef(gd)
+		if ref == nil || ref.rec == nil {
+			if unknownReason == "" {
+				unknownReason = "M-5/grant-missing"
+			}
+			unknownMissing = append(unknownMissing, gd)
+			continue
+		}
+		g := ref.rec
+		if g.Header.Type != record.TypeGrant {
+			return failCheck("M-5/grant-invalid")
+		}
+		if g.Header.GrantCount == 2 {
+			// A single refusal of another target is not a positive grant.
+			continue
+		}
+		hasPositive = true
+		candidates = append(candidates, g)
+	}
+	if !hasPositive {
+		if unknownReason != "" {
+			return unknownCheck(unknownReason, unknownMissing...)
+		}
+		return failCheck("M-5/no-positive-grant")
+	}
 	for anc := range h.set {
 		ar := it.ByDigest[anc]
 		if ar == nil {
@@ -627,75 +659,68 @@ func (c *checker) checkM5(it *ItemState, acc *AcceptanceState) CheckResult {
 			return failCheck("M-5/single-refusal")
 		}
 	}
-	// At least one positive grant standing and matching.
-	if len(ab.Permission.Grants) == 0 {
-		return failCheck("M-5/no-positive-grant")
-	}
-	unknownReason := ""
-	var unknownMissing [][32]byte
-	foundPass := false
-	for _, gd := range ab.Permission.Grants {
-		ref := c.getRef(gd)
-		if ref == nil || ref.rec == nil {
-			return unknownCheck("M-5/grant-missing", gd)
-		}
-		g := ref.rec
-		if g.Header.Type != record.TypeGrant {
-			return failCheck("M-5/grant-invalid")
-		}
-		if g.Header.GrantCount == 2 {
-			// Single refusal of another target is not a positive grant.
-			continue
-		}
+	mismatchReason := ""
+	passAny := false
+	insideReason := ""
+	outsideReason := ""
+	unknownAny := unknownReason != ""
+	for _, g := range candidates {
 		ma := grant.MatchesAct(g, act)
 		if ma.Status == grant.Unknown {
-			if unknownReason == "" {
+			if !unknownAny {
 				unknownReason = "M-5/" + ma.Reason
 			}
-			unknownMissing = append(unknownMissing, gd)
+			unknownAny = true
+			unknownMissing = append(unknownMissing, g.Digest())
 			continue
 		}
-		if ma.Status == grant.Fail {
-			// A positive grant for another scope or party is not a match.
+		if ma.Status != grant.Pass {
+			// A positive grant for another scope, target or party is not a match.
 			continue
 		}
-		q := grant.Query{
-			AllHeldWithdrawals: c.withdrawals,
-			ActHistory:         h.set,
-			HistoryOf: func(x [32]byte) (map[[32]byte]bool, bool) {
-				hh := c.history(x, nil)
-				if hh == nil {
-					return nil, false
-				}
-				return hh.set, true
-			},
-			ActDigest: r.Digest(),
-			Exposed:   ot.Exposed,
-			Binding:   c.grantBinding,
-			Act:       &act,
-		}
+		uses := c.grantUses(it, g, r, true)
+		ag := act
+		q := c.grantQuery(&ag, r.Digest(), h.set, uses)
 		sr := grant.Standing(g, q)
 		switch sr.Status {
 		case grant.Pass:
-			foundPass = true
+			passAny = true
+		case grant.Mismatch:
+			if mismatchReason == "" {
+				mismatchReason = "M-5/" + sr.Reason
+			}
 		case grant.Fail:
-			if unknownReason == "" {
-				unknownReason = "M-5/" + sr.Reason
+			if sr.Outside {
+				if outsideReason == "" {
+					outsideReason = "M-5/" + sr.Reason
+				}
+			} else if insideReason == "" {
+				insideReason = "M-5/" + sr.Reason
 			}
 		default:
-			if unknownReason == "" {
+			if !unknownAny {
 				unknownReason = "M-5/" + sr.Reason
 			}
-			unknownMissing = append(unknownMissing, gd)
+			unknownAny = true
+			unknownMissing = append(unknownMissing, g.Digest())
 		}
 	}
-	if unknownReason != "" {
+	if mismatchReason != "" {
+		return CheckResult{Value: "fail", Reason: mismatchReason, Mismatch: true}
+	}
+	if passAny {
+		return passCheck()
+	}
+	if unknownAny {
 		return unknownCheck(unknownReason, unknownMissing...)
 	}
-	if !foundPass {
-		return failCheck("M-5/no-positive-grant")
+	if insideReason != "" {
+		return failCheck(insideReason)
 	}
-	return passCheck()
+	if outsideReason != "" {
+		return CheckResult{Value: "fail", Reason: outsideReason, Outside: true}
+	}
+	return failCheck("M-5/no-positive-grant")
 }
 
 func (c *checker) checkM6(it *ItemState, acc *AcceptanceState, local bool) CheckResult {
@@ -808,9 +833,13 @@ func verdictFromChecks(checks []CheckResult, local bool, reliance bool, fork boo
 	outsideFail := false
 	insideFail := false
 	anyUnknown := false
+	anyMismatch := false
 	for i, ch := range checks {
 		if i == 6 {
 			continue
+		}
+		if ch.Mismatch {
+			anyMismatch = true
 		}
 		switch ch.Value {
 		case "fail":
@@ -833,7 +862,7 @@ func verdictFromChecks(checks []CheckResult, local bool, reliance bool, fork boo
 			anyUnknown = true
 		}
 	}
-	if (reliance && outsideFail) || (!local && m7.Value == "fail") || fork {
+	if anyMismatch || (reliance && outsideFail) || (!local && m7.Value == "fail") || fork {
 		return "mismatch", 3
 	}
 	if insideFail {

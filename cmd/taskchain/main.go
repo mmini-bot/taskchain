@@ -1,4 +1,4 @@
-// Command taskchain is the M1 command line interface (DESIGN.md 7.3, 7.4).
+// Command taskchain is the command line interface (DESIGN.md 7.3, 7.4).
 //
 // It is offline: no network and no clock. Reports are written to stdout as
 // canonical JSON with a final LF; diagnostics go to stderr.
@@ -18,7 +18,9 @@ import (
 	"github.com/mmini-bot/taskchain/internal/bundle"
 	"github.com/mmini-bot/taskchain/internal/canon"
 	"github.com/mmini-bot/taskchain/internal/check"
+	"github.com/mmini-bot/taskchain/internal/draft"
 	"github.com/mmini-bot/taskchain/internal/fixture"
+	"github.com/mmini-bot/taskchain/internal/keys"
 	"github.com/mmini-bot/taskchain/internal/record"
 	"github.com/mmini-bot/taskchain/internal/trust"
 )
@@ -32,7 +34,15 @@ const usageText = `usage:
   taskchain show FILE
   taskchain verify FILE...
   taskchain check BUNDLE [-t TRUST] [-c REPORT]... [--exchanged] [--item ID] [--relied D] [--max-level L] [--diagnose]
+  taskchain before BUNDLE [-t TRUST] -k KEYFILE [--item ID] [--stage N] [--role ROLE] [--act accept-role|read-data] [--data D]... [--level L] [--category NAME] [--policy D] [--human-only] [--at D] [--outside-envelope FILE]
   taskchain merge -o OUT BUNDLE...
+  taskchain keygen [-o FILE]
+  taskchain bind -k KEYFILE --party P [--node N] [-r ROSTER] [-v V] --draft FILE
+  taskchain sign -k KEYFILE --draft FILE [-o OUT]
+  taskchain grant -k KEYFILE --draft FILE
+  taskchain withdraw -k KEYFILE --draft FILE
+  taskchain pack -o FILE BUNDLE...
+  taskchain unpack FILE DIR
   taskchain build FIXTURE [OUT]
   taskchain vectors [DIR]
 `
@@ -57,8 +67,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdVerify(rest, stdout, stderr)
 	case "check":
 		return cmdCheck(rest, stdout, stderr)
+	case "before":
+		return cmdBefore(rest, stdout, stderr)
 	case "merge":
 		return cmdMerge(rest, stdout, stderr)
+	case "keygen":
+		return cmdKeygen(rest, stdout, stderr)
+	case "bind":
+		return cmdBind(rest, stdout, stderr)
+	case "sign":
+		return cmdSign(rest, stdout, stderr)
+	case "grant":
+		return cmdSignType(record.TypeGrant, "grant", rest, stdout, stderr)
+	case "withdraw":
+		return cmdSignType(record.TypeWithdrawal, "withdraw", rest, stdout, stderr)
+	case "pack":
+		return cmdPack(rest, stdout, stderr)
+	case "unpack":
+		return cmdUnpack(rest, stdout, stderr)
 	case "build":
 		return cmdBuild(rest, stdout, stderr)
 	case "vectors":
@@ -577,6 +603,239 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	return res.ExitCode
 }
 
+// cmdBefore answers the three questions of DESIGN.md 6.8 before acting.
+func cmdBefore(args []string, stdout, stderr io.Writer) int {
+	bundleDir, trustDir, keyPath := "", "", ""
+	var opts check.BeforeOptions
+	outsidePath := ""
+	parseDigest := func(s string) ([32]byte, bool) {
+		var out [32]byte
+		b, err := decodeHex(s)
+		if err != nil || len(b) != 32 {
+			return out, false
+		}
+		copy(out[:], b)
+		return out, true
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		next := func() (string, bool) {
+			if i+1 >= len(args) {
+				return "", false
+			}
+			i++
+			return args[i], true
+		}
+		switch {
+		case a == "-t" || a == "--trust":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			trustDir = v
+		case strings.HasPrefix(a, "--trust="):
+			trustDir = strings.TrimPrefix(a, "--trust=")
+		case a == "-k" || a == "--key":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			keyPath = v
+		case strings.HasPrefix(a, "--key="):
+			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "--item":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			opts.Item = v
+		case strings.HasPrefix(a, "--item="):
+			opts.Item = strings.TrimPrefix(a, "--item=")
+		case a == "--stage":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fmt.Fprintf(stderr, "taskchain before: invalid --stage %q\n", v)
+				return usage(stderr)
+			}
+			opts.Stage = n
+		case strings.HasPrefix(a, "--stage="):
+			v := strings.TrimPrefix(a, "--stage=")
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fmt.Fprintf(stderr, "taskchain before: invalid --stage %q\n", v)
+				return usage(stderr)
+			}
+			opts.Stage = n
+		case a == "--role":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			opts.Role = v
+		case strings.HasPrefix(a, "--role="):
+			opts.Role = strings.TrimPrefix(a, "--role=")
+		case a == "--act":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			opts.Act = v
+		case strings.HasPrefix(a, "--act="):
+			opts.Act = strings.TrimPrefix(a, "--act=")
+		case a == "--data":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			d, ok := parseDigest(v)
+			if !ok {
+				fmt.Fprintf(stderr, "taskchain before: invalid --data %q\n", v)
+				return usage(stderr)
+			}
+			opts.Data = append(opts.Data, d)
+		case strings.HasPrefix(a, "--data="):
+			v := strings.TrimPrefix(a, "--data=")
+			d, ok := parseDigest(v)
+			if !ok {
+				fmt.Fprintf(stderr, "taskchain before: invalid --data %q\n", v)
+				return usage(stderr)
+			}
+			opts.Data = append(opts.Data, d)
+		case a == "--level":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			n, err := strconv.ParseUint(v, 10, 8)
+			if err != nil || n > 3 {
+				fmt.Fprintf(stderr, "taskchain before: invalid --level %q\n", v)
+				return usage(stderr)
+			}
+			opts.Level, opts.LevelSet = byte(n), true
+		case strings.HasPrefix(a, "--level="):
+			v := strings.TrimPrefix(a, "--level=")
+			n, err := strconv.ParseUint(v, 10, 8)
+			if err != nil || n > 3 {
+				fmt.Fprintf(stderr, "taskchain before: invalid --level %q\n", v)
+				return usage(stderr)
+			}
+			opts.Level, opts.LevelSet = byte(n), true
+		case a == "--category":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			opts.Category = v
+		case strings.HasPrefix(a, "--category="):
+			opts.Category = strings.TrimPrefix(a, "--category=")
+		case a == "--policy":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			d, ok := parseDigest(v)
+			if !ok {
+				fmt.Fprintf(stderr, "taskchain before: invalid --policy %q\n", v)
+				return usage(stderr)
+			}
+			opts.Policy, opts.PolicySet = d, true
+		case strings.HasPrefix(a, "--policy="):
+			v := strings.TrimPrefix(a, "--policy=")
+			d, ok := parseDigest(v)
+			if !ok {
+				fmt.Fprintf(stderr, "taskchain before: invalid --policy %q\n", v)
+				return usage(stderr)
+			}
+			opts.Policy, opts.PolicySet = d, true
+		case a == "--human-only":
+			opts.HumanOnly = true
+		case a == "--at":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			d, ok := parseDigest(v)
+			if !ok {
+				fmt.Fprintf(stderr, "taskchain before: invalid --at %q\n", v)
+				return usage(stderr)
+			}
+			opts.At, opts.AtSet = d, true
+		case strings.HasPrefix(a, "--at="):
+			v := strings.TrimPrefix(a, "--at=")
+			d, ok := parseDigest(v)
+			if !ok {
+				fmt.Fprintf(stderr, "taskchain before: invalid --at %q\n", v)
+				return usage(stderr)
+			}
+			opts.At, opts.AtSet = d, true
+		case a == "--outside-envelope":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			outsidePath = v
+		case strings.HasPrefix(a, "--outside-envelope="):
+			outsidePath = strings.TrimPrefix(a, "--outside-envelope=")
+		case a == "--":
+			i++
+			for ; i < len(args); i++ {
+				if bundleDir == "" {
+					bundleDir = args[i]
+				} else {
+					return usage(stderr)
+				}
+			}
+		case strings.HasPrefix(a, "-") && a != "-":
+			fmt.Fprintf(stderr, "taskchain before: unknown flag %q\n", a)
+			return usage(stderr)
+		default:
+			if bundleDir != "" {
+				fmt.Fprintf(stderr, "taskchain before: unexpected argument %q\n", a)
+				return usage(stderr)
+			}
+			bundleDir = a
+		}
+	}
+	if bundleDir == "" || keyPath == "" {
+		return usage(stderr)
+	}
+	key, code := loadKeyFile("before", keyPath, stderr)
+	if code != 0 {
+		return code
+	}
+	b, err := bundle.Load(bundleDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "taskchain before: %v\n", err)
+		return 5
+	}
+	var t *trust.Trust
+	if trustDir != "" {
+		t, err = trust.Load(trustDir)
+		if err != nil {
+			fmt.Fprintf(stderr, "taskchain before: %v\n", err)
+			return 5
+		}
+	}
+	opts.EmitOutside = outsidePath != ""
+	res, err := check.Before(b, t, key, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "taskchain before: %v\n", err)
+		return 5
+	}
+	if outsidePath != "" && len(res.OutsideEnvelope) > 0 {
+		if err := os.WriteFile(outsidePath, res.OutsideEnvelope, 0o644); err != nil {
+			fmt.Fprintf(stderr, "taskchain before: %v\n", err)
+			return 5
+		}
+	}
+	stdout.Write(res.JSON)
+	return res.ExitCode
+}
+
 // cmdMerge writes the merged bundle directory (records only).
 func cmdMerge(args []string, stdout, stderr io.Writer) int {
 	out := ""
@@ -648,6 +907,445 @@ func cmdMerge(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(merged.Errors) > 0 {
 		return 4
+	}
+	return 0
+}
+
+// loadKeyFile loads a seed file, returning 5 for I/O errors and 4 for a
+// malformed or insecure seed file.
+func loadKeyFile(cmd, path string, stderr io.Writer) (*keys.Key, int) {
+	k, err := keys.Load(path)
+	if err == nil {
+		return k, 0
+	}
+	fmt.Fprintf(stderr, "taskchain %s: %v\n", cmd, err)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
+		return nil, 5
+	}
+	return nil, 4
+}
+
+func writeRecordOutput(cmd string, data []byte, out string, stdout, stderr io.Writer) int {
+	if out == "" {
+		if _, err := stdout.Write(data); err != nil {
+			fmt.Fprintf(stderr, "taskchain %s: %v\n", cmd, err)
+			return 5
+		}
+		return 0
+	}
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		fmt.Fprintf(stderr, "taskchain %s: %v\n", cmd, err)
+		return 5
+	}
+	return 0
+}
+
+func cmdKeygen(args []string, stdout, stderr io.Writer) int {
+	out := ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-o" || a == "--out":
+			if i+1 >= len(args) {
+				return usage(stderr)
+			}
+			i++
+			out = args[i]
+		case strings.HasPrefix(a, "--out="):
+			out = strings.TrimPrefix(a, "--out=")
+		default:
+			fmt.Fprintf(stderr, "taskchain keygen: unexpected argument %q\n", a)
+			return usage(stderr)
+		}
+	}
+	k, err := keys.Generate()
+	if err != nil {
+		fmt.Fprintf(stderr, "taskchain keygen: %v\n", err)
+		return 5
+	}
+	if out == "" {
+		seed := k.Seed()
+		fmt.Fprintf(stdout, "taskchain-ed25519-seed-v1\n%s\n", hex.EncodeToString(seed[:]))
+		return 0
+	}
+	if err := keys.Save(out, k); err != nil {
+		fmt.Fprintf(stderr, "taskchain keygen: %v\n", err)
+		return 5
+	}
+	pub := k.Public()
+	fmt.Fprintln(stdout, hex.EncodeToString(pub[:]))
+	return 0
+}
+
+func cmdBind(args []string, stdout, stderr io.Writer) int {
+	keyPath, party, node, rosterArg, draftPath := "", "", "", "", ""
+	nodeSet := false
+	var version uint64
+	versionSet := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		next := func() (string, bool) {
+			if i+1 >= len(args) {
+				return "", false
+			}
+			i++
+			return args[i], true
+		}
+		switch {
+		case a == "-k" || a == "--key":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			keyPath = v
+		case strings.HasPrefix(a, "--key="):
+			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "--party":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			party = v
+		case strings.HasPrefix(a, "--party="):
+			party = strings.TrimPrefix(a, "--party=")
+		case a == "--node":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			node, nodeSet = v, true
+		case strings.HasPrefix(a, "--node="):
+			node = strings.TrimPrefix(a, "--node=")
+			nodeSet = true
+		case a == "-r" || a == "--roster":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			rosterArg = v
+		case strings.HasPrefix(a, "--roster="):
+			rosterArg = strings.TrimPrefix(a, "--roster=")
+		case a == "-v" || a == "--version":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fmt.Fprintf(stderr, "taskchain bind: invalid -v %q\n", v)
+				return usage(stderr)
+			}
+			version, versionSet = n, true
+		case strings.HasPrefix(a, "--version="):
+			v := strings.TrimPrefix(a, "--version=")
+			n, err := strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				fmt.Fprintf(stderr, "taskchain bind: invalid -v %q\n", v)
+				return usage(stderr)
+			}
+			version, versionSet = n, true
+		case a == "--draft":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			draftPath = v
+		case strings.HasPrefix(a, "--draft="):
+			draftPath = strings.TrimPrefix(a, "--draft=")
+		default:
+			fmt.Fprintf(stderr, "taskchain bind: unknown flag %q\n", a)
+			return usage(stderr)
+		}
+	}
+	if keyPath == "" || party == "" || draftPath == "" {
+		return usage(stderr)
+	}
+	key, code := loadKeyFile("bind", keyPath, stderr)
+	if code != 0 {
+		return code
+	}
+	data, err := os.ReadFile(draftPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "taskchain bind: %v\n", err)
+		return 5
+	}
+	fd, err := draft.ParseFacts(data)
+	if err != nil {
+		diagError(stderr, draftPath, err)
+		return 4
+	}
+	roster := record.Roster{Kind: 0}
+	if rosterArg != "" {
+		var rdata []byte
+		trimmed := strings.TrimSpace(rosterArg)
+		if strings.HasPrefix(trimmed, "{") {
+			rdata = []byte(trimmed)
+			if len(rdata) == 0 || rdata[len(rdata)-1] != '\n' {
+				rdata = append(rdata, '\n')
+			}
+		} else {
+			rdata, err = os.ReadFile(rosterArg)
+			if err != nil {
+				fmt.Fprintf(stderr, "taskchain bind: %v\n", err)
+				return 5
+			}
+		}
+		roster, err = draft.ParseRosterJSON(rdata)
+		if err != nil {
+			diagError(stderr, rosterArg, err)
+			return 4
+		}
+	}
+	if versionSet {
+		if roster.Kind == 0 {
+			diagError(stderr, draftPath, &record.Error{Code: "F11", Offset: 0, Msg: "-v requires a roster (-r)"})
+			return 4
+		}
+		roster.Version = version
+	}
+	var nodePtr *string
+	if nodeSet {
+		n := node
+		nodePtr = &n
+	}
+	_, enc, err := draft.SignBinding(key, party, nodePtr, roster, fd)
+	if err != nil {
+		diagError(stderr, draftPath, err)
+		return 4
+	}
+	return writeRecordOutput("bind", enc, "", stdout, stderr)
+}
+
+func cmdSign(args []string, stdout, stderr io.Writer) int {
+	keyPath, draftPath, out := "", "", ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		next := func() (string, bool) {
+			if i+1 >= len(args) {
+				return "", false
+			}
+			i++
+			return args[i], true
+		}
+		switch {
+		case a == "-k" || a == "--key":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			keyPath = v
+		case strings.HasPrefix(a, "--key="):
+			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "--draft":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			draftPath = v
+		case strings.HasPrefix(a, "--draft="):
+			draftPath = strings.TrimPrefix(a, "--draft=")
+		case a == "-o" || a == "--out":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			out = v
+		case strings.HasPrefix(a, "--out="):
+			out = strings.TrimPrefix(a, "--out=")
+		default:
+			fmt.Fprintf(stderr, "taskchain sign: unknown flag %q\n", a)
+			return usage(stderr)
+		}
+	}
+	if keyPath == "" || draftPath == "" {
+		return usage(stderr)
+	}
+	return signDraftFile("sign", record.Type(0), false, keyPath, draftPath, out, stdout, stderr)
+}
+
+func cmdSignType(typ record.Type, name string, args []string, stdout, stderr io.Writer) int {
+	keyPath, draftPath := "", ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		next := func() (string, bool) {
+			if i+1 >= len(args) {
+				return "", false
+			}
+			i++
+			return args[i], true
+		}
+		switch {
+		case a == "-k" || a == "--key":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			keyPath = v
+		case strings.HasPrefix(a, "--key="):
+			keyPath = strings.TrimPrefix(a, "--key=")
+		case a == "--draft":
+			v, ok := next()
+			if !ok {
+				return usage(stderr)
+			}
+			draftPath = v
+		case strings.HasPrefix(a, "--draft="):
+			draftPath = strings.TrimPrefix(a, "--draft=")
+		default:
+			fmt.Fprintf(stderr, "taskchain %s: unknown flag %q\n", name, a)
+			return usage(stderr)
+		}
+	}
+	if keyPath == "" || draftPath == "" {
+		return usage(stderr)
+	}
+	return signDraftFile(name, typ, true, keyPath, draftPath, "", stdout, stderr)
+}
+
+func signDraftFile(cmd string, wantType record.Type, checkType bool, keyPath, draftPath, out string, stdout, stderr io.Writer) int {
+	key, code := loadKeyFile(cmd, keyPath, stderr)
+	if code != 0 {
+		return code
+	}
+	data, err := os.ReadFile(draftPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "taskchain %s: %v\n", cmd, err)
+		return 5
+	}
+	d, err := draft.ParseRecord(data)
+	if err != nil {
+		diagError(stderr, draftPath, err)
+		return 4
+	}
+	if checkType && d.Type != wantType {
+		diagError(stderr, draftPath, &record.Error{
+			Code: "F11", Offset: 0,
+			Msg: fmt.Sprintf("%s draft has type %q, want %q", cmd, d.Type.Name(), wantType.Name()),
+		})
+		return 4
+	}
+	_, enc, err := d.Sign(key)
+	if err != nil {
+		diagError(stderr, draftPath, err)
+		return 4
+	}
+	return writeRecordOutput(cmd, enc, out, stdout, stderr)
+}
+
+func cmdPack(args []string, stdout, stderr io.Writer) int {
+	out := ""
+	var dirs []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-o" || a == "--out":
+			if i+1 >= len(args) {
+				return usage(stderr)
+			}
+			i++
+			out = args[i]
+		case strings.HasPrefix(a, "--out="):
+			out = strings.TrimPrefix(a, "--out=")
+		case a == "--":
+			dirs = append(dirs, args[i+1:]...)
+			i = len(args)
+		case strings.HasPrefix(a, "-") && a != "-":
+			fmt.Fprintf(stderr, "taskchain pack: unknown flag %q\n", a)
+			return usage(stderr)
+		default:
+			dirs = append(dirs, a)
+		}
+	}
+	if out == "" || len(dirs) == 0 {
+		return usage(stderr)
+	}
+	var bundles []*bundle.Bundle
+	for _, d := range dirs {
+		b, err := bundle.Load(d)
+		if err != nil {
+			fmt.Fprintf(stderr, "taskchain pack: %v\n", err)
+			return 5
+		}
+		bundles = append(bundles, b)
+	}
+	hadErrors := false
+	for _, b := range bundles {
+		for _, de := range b.Errors {
+			fmt.Fprintf(stderr, "%s: %s at offset %d\n", de.File, de.Code, de.Offset)
+			hadErrors = true
+		}
+	}
+	if hadErrors {
+		return 4
+	}
+	seen := map[[32]byte]bool{}
+	var records [][]byte
+	for _, b := range bundles {
+		digests := make([][32]byte, 0, len(b.Records))
+		for dg := range b.Records {
+			digests = append(digests, dg)
+		}
+		sort.Slice(digests, func(i, j int) bool { return hexDigest(digests[i]) < hexDigest(digests[j]) })
+		for _, dg := range digests {
+			if seen[dg] {
+				diagError(stderr, "pack", &record.Error{
+					Code: "F12", Offset: 0,
+					Msg: fmt.Sprintf("duplicate record digest %x", dg),
+				})
+				return 4
+			}
+			seen[dg] = true
+			data, err := b.Records[dg].Record.Encode()
+			if err != nil {
+				diagError(stderr, hexDigest(dg), err)
+				return 4
+			}
+			records = append(records, data)
+		}
+	}
+	container, err := bundle.PackContainer(records)
+	if err != nil {
+		diagError(stderr, "pack", err)
+		return 4
+	}
+	if err := os.WriteFile(out, container, 0o644); err != nil {
+		fmt.Fprintf(stderr, "taskchain pack: %v\n", err)
+		return 5
+	}
+	return 0
+}
+
+func cmdUnpack(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[1], "-") {
+		return usage(stderr)
+	}
+	file, dir := args[0], args[1]
+	data, err := os.ReadFile(file)
+	if err != nil {
+		fmt.Fprintf(stderr, "taskchain unpack: %v\n", err)
+		return 5
+	}
+	records, err := bundle.UnpackContainer(data)
+	if err != nil {
+		diagError(stderr, file, err)
+		return 4
+	}
+	recDir := filepath.Join(dir, "records")
+	if err := os.MkdirAll(recDir, 0o755); err != nil {
+		fmt.Fprintf(stderr, "taskchain unpack: %v\n", err)
+		return 5
+	}
+	for _, recBytes := range records {
+		rec, err := record.Parse(recBytes)
+		if err != nil {
+			diagError(stderr, file, err)
+			return 4
+		}
+		name := hexDigest(rec.Digest()) + ".tcr"
+		if err := os.WriteFile(filepath.Join(recDir, name), recBytes, 0o644); err != nil {
+			fmt.Fprintf(stderr, "taskchain unpack: %v\n", err)
+			return 5
+		}
 	}
 	return 0
 }

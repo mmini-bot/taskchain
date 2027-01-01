@@ -46,10 +46,11 @@ type ValResult struct {
 
 // CheckResult is one M-1..M-8 check value.
 type CheckResult struct {
-	Value   string // pass, fail, unknown (M-7: pass, fail, deferred, unavailable)
-	Reason  string
-	Missing [][32]byte
-	Outside bool
+	Value    string // pass, fail, unknown (M-7: pass, fail, deferred, unavailable)
+	Reason   string
+	Missing  [][32]byte
+	Outside  bool // fail rests only on records outside the act's history
+	Mismatch bool // a conflict that makes the verdict Mismatch (class 3)
 }
 
 // Position is a derived position (6.2, 6.3).

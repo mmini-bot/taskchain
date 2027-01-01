@@ -1,0 +1,35 @@
+f008-single-refusal
+
+Blueprint: M2 single refusal of a target act (V69 analogue; DESIGN.md 5.2, 8.2).
+
+Shared evidence (item "task-8", G1 no-roster, stage 0 "analyst", exposed data
+L1, bindings bH and bA, keys H, A and C):
+  g1 H's standing grant (count 3) to A for analyst accept-role and read L1.
+  g2a H's single refusal (count 2) targeting A's stage-0 acceptance.
+  g2c H's single refusal (count 2) targeting key C's stage-0 acceptance.
+  r0 origin by H.
+
+Variant 1 (reader H/1):
+  r1a offer H->A citing g1, its previous set also holding g2a; r2a A accepts
+  r1a citing g1. g2a is in r2a's history and bars exactly its target A even
+  though g1 stands: M-5 fails (single refusal); Rejected; assignee H; exit 2.
+
+Variant 2 (reader H/2):
+  r1b offer H->A citing only g2a; r2b A accepts citing only g2a. g2a is not a
+  positive grant: M-5 fails (no positive grant); Rejected; assignee H; exit 2.
+
+Variant 3 (reader H/3):
+  r1c offer H->A citing g1, its previous set also holding g2c; r2c A accepts
+  citing g1. g2c targets key C, not A, so it does not bar A: Accepted;
+  assignee A; exit 0.
+
+Record labels and salts (8.1):
+  bH body; bA body; g1 body; g2a body; g2c body; r0 body, terms;
+  r1a body, offer-terms; r2a body; r1b body, offer-terms; r2b body;
+  r1c body, offer-terms; r2c body;
+  r1 material:disc; r1 material:data.
+
+Readers/steps:
+  H/1  g1 + g2a in r1a history; Rejected, assignee H; exit 2.
+  H/2  only g2a cited; Rejected, assignee H; exit 2.
+  H/3  g2c targets C; Accepted, assignee A; exit 0.
