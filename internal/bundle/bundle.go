@@ -66,6 +66,9 @@ func Load(dir string) (*Bundle, error) {
 		if d.IsDir() {
 			return nil
 		}
+		if strings.HasPrefix(d.Name(), ".") {
+			return nil
+		}
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err

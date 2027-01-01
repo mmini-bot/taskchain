@@ -267,7 +267,13 @@ func (b *Builder) writeFiles(outDir string) error {
 		return err
 	}
 	for _, d := range dirs {
-		if err := os.MkdirAll(filepath.Join(outDir, filepath.FromSlash(d)), 0o755); err != nil {
+		full := filepath.Join(outDir, filepath.FromSlash(d))
+		if err := os.MkdirAll(full, 0o755); err != nil {
+			return err
+		}
+		// Placeholder so empty directories survive a git checkout; the bundle
+		// and trust loaders skip dot files.
+		if err := os.WriteFile(filepath.Join(full, ".keep"), nil, 0o644); err != nil {
 			return err
 		}
 	}
