@@ -282,7 +282,7 @@ offer_terms_schema = Schema("offer-terms", [
     F(2, "task", "b"),
     F(3, "outcome", "b"),
     F(4, "role", "t"),
-    F(5, "points", "L", elem=E("s", schema=point_schema)),
+    F(5, "points", "L", elem=E("s", schema=point_schema), optional=True),
     F(6, "declarations", "s", schema=declarations_schema),
     F(7, "limits", "s", schema=limits_schema),
     F(8, "exposed", "S", elem=E("s", schema=exposed_schema)),

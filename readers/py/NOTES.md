@@ -1,4 +1,4 @@
-# Notes: specification ambiguities and choices (stage 1)
+# Notes: specification ambiguities and choices (stages 1 and 2)
 
 Every place where `docs/SPEC-v1.md` was ambiguous or silent, and what this
 reader chose. Line references are to the frozen specification text.
@@ -158,3 +158,60 @@ reader chose. Line references are to the frozen specification text.
     `python3 -m tc_reader vectors testdata/vectors`; when run from
     `readers/py` the literal `testdata/vectors` does not exist, so the runner
     falls back to `../../testdata/vectors`.
+
+
+## Checker, trust evidence and reports (stage 2)
+
+28. **Offer-terms field 5 `points` is optional.** SPEC 3.3 writes offer-terms
+    `5 points (as terms 9)`, and terms 9 is `O`. The stage-1 schema had it
+    required; it is now optional, which also fixes decoding of the offer
+    fixtures. (All 76 vectors still pass; the stage-1 `struct-claim.json`
+    caveat no longer reproduces against the frozen vectors.)
+
+29. **Trust scope digest uses the path relative to the trust root.** SPEC 6.2
+    says the scope trust digest is `D("taskchain/v1/trust", path, 0x00, bytes)`.
+    The frozen reports require `path` to be the path under the trust directory
+    without the `trust/` prefix (e.g. `policies.json`,
+    `rosters/04be....tcr`), while the row's `"file"` field is
+    `trust/<path>`. Record digest remains `D("taskchain/v1/report", bytes)`.
+
+30. **Scope records and bodies include held trust `.tcr` records.** The frozen
+    reports list the bundle records and the trust evidence `.tcr` records
+    (assertions, roster entries, issuer bindings) together in `scope.records`
+    and `scope.bodies`; JSON trust files are listed only in `scope.trust`.
+    Items are still derived only from bundle item records (types 1-9).
+
+31. **Single refusal versus absence of a positive grant.** SPEC 5.2 says a
+    single refusal in the act's history bars its target "whatever standing
+    grant exists", while f008 H-2 expects `M-5/no-positive-grant` when only a
+    single refusal was cited (no positive grant exists) and H-1 expects
+    `M-5/single-refusal` when a standing grant is present. Chosen order:
+    evaluate positive grants first; if none, report `no-positive-grant`;
+    otherwise a matching single refusal reports `single-refusal`.
+
+32. **Mismatch branches and pending offers.** SPEC 6.4/6.3 says dependents on
+    a Mismatch branch are judged as if its acceptance counted, marked
+    "branch", settling nothing. The frozen reports distinguish two cases:
+    a 6.4(c) competing-branch Mismatch (f006 merged, f007 Y) closes the offer
+    (no pending receiver), while a reliance Mismatch (f009 6b, 6.4(a)) leaves
+    the offer open with its receiver pending and state `offered`. Implemented:
+    only fork-branch mismatch acceptances close offers; other Mismatches do
+    not move or close.
+
+33. **M-5 roster failure precedence.** A4 says "Any fail fails M-5, else any
+    unknown, else pass." Implementation evaluates steps in order and prefers
+    fail over unknown, reporting the first fail reason; stage B stale/
+    contradicted reasons are reported as `roster/stale`,
+    `roster/contradicted`, etc., whereas entry absence is
+    `M-5/roster-entry-missing` as the frozen reports show.
+
+34. **Format-error reports.** No fixture exercises exit 4; implemented as
+    authority `suppressed` with empty items/comparisons/alignment (or
+    `diagnostic` with derived items/comparisons for `--diagnose`), errors
+    sorted by file, offset, code, and exit 4. Trust `.tcr` decode errors are
+    mapped to F18; filename mismatches to F15.
+
+35. **Origin floor reasons.** SPEC 2.2/A5 does not assign a distinct origin
+    reason for grade-evidence failure in `codes.txt`; chosen mapping is
+    `origin/binding-invalid` for a failing grade and `origin/binding-missing`
+    for unknown evidence. No fixture exercises an origin floor failure.
