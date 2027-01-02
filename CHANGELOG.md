@@ -22,6 +22,13 @@
   acceptances absent from every other counting acceptance's declared history,
   and the diagnostic rules assign leading-zero uints to F10 only and state one
   phase precedence rule matching `internal/canon` and `internal/record`.
+- Corrected after cage confirmation (round 68): the grade-evidence clauses of
+  A5 and A11.5 (and addendum 3.5) now agree and state what
+  `roster.go gradeEvidence` does: the verified binding is a G1 fallback, not
+  combined with entry or assertion grades, so a binding alone against a need
+  above G1 yields unknown `M-8/grade-evidence-missing`, never fail; entry and
+  assertion still combine to the lowest verified grade. No Go code, vector,
+  fixture or expected report changed.
 - No Go code, vector, fixture, expected report or Python reader changed; the
   format stays 1.0.0. `go test ./...` passes and the Python reader passes all
   76 vectors.

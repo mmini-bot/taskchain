@@ -158,16 +158,26 @@ each material with a read act at its level; a single allow target must name
 item, terms, stage, act 1 and acceptor; the grant is own or derived. An empty
 disclosure list needs no read act.
 
-3.5 Mixed grade evidence (A5). Evidence: the entry the record names, every
-verified assertion on the key (G3, never anchored), the verified binding (G1).
-If any evidence is verified, the lowest verified grade and its anchoring
+3.5 Mixed grade evidence (A5). Qualifying evidence: the entry the record
+names, every verified assertion on the key (G3, never anchored). If any
+qualifying evidence is verified, the lowest verified grade and its anchoring
 decide; a below-floor verified grade fails M-8/floor-not-met even when other
-held evidence is only unknown, and unknown evidence is ignored (roster.go
-gradeEvidence). With none verified the result is unknown
-M-8/grade-evidence-missing; the binding is consulted only when no entry for
-that tuple and no assertion for that key is held; a held-but-unverified entry
-or assertion blocks the binding and yields unknown, never fail. The origin
-floor uses the same rule (origin/floor-not-met, origin/grade-evidence-missing).
+held evidence is only unknown, and unknown qualifying evidence is ignored
+(roster.go gradeEvidence). The verified binding (G1) is not combined with
+entry or assertion grades and is consulted only when none of them is verified
+and no entry for that tuple and no assertion for that key is held; a
+held-but-unverified entry or assertion blocks the binding and yields unknown,
+never fail. A verified binding passes only where the need is G1 (floor F at
+most G1 and D G1); where more than G1 is needed it yields unknown
+M-8/grade-evidence-missing, never fail. A binding that fails verification
+fails with its binding reason (M-8/binding-invalid), not floor-not-met; a
+missing one is unknown (M-8/binding-missing). With no verified qualifying
+evidence and no passing binding the result is unknown
+M-8/grade-evidence-missing. Thus a binding alone against a G3 need is unknown,
+not fail: A5 and A11.5 agree (roster.go gradeEvidence; f005 binding-only above
+G1 unknown; f009 3-grade fails on a verified entry grade 2). The origin floor
+uses the same rule (origin/floor-not-met, origin/grade-evidence-missing;
+engine.go validOrigin).
 
 4. REPORT AND COMPARISON SEMANTICS
 
