@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.0.1 - semantics settled, format unchanged
+
+- Added [`docs/DESIGN-ADDENDUM-v1.1.md`](docs/DESIGN-ADDENDUM-v1.1.md): settles
+  the six must-fix items of the round-64b spec review (semantic validity and
+  branch derivation; grant standing and coverage; roster evidence ambiguities;
+  report and comparison semantics; reason, diagnostic and exit classifications;
+  byte-level rules). Where the addendum chooses a reading the Go code does not
+  implement, or the code and text disagree, the item is marked DECISION with
+  its consequence; two items are left to the owner under "Open (owner)"
+  (alignment pending set; origin floor and claim threshold predicates).
+- Folded every addendum rule into [`docs/SPEC-v1.md`](docs/SPEC-v1.md) as new
+  sections A9 to A14 plus in-place clarifications, and added Appendix A
+  [`docs/SPEC-v1-codes.txt`](docs/SPEC-v1-codes.txt): the exhaustive list of
+  330 reason codes (`testdata/codes.txt` plus the six `ignored/*` and
+  `merge/*` codes and four dynamically emitted grade codes that `codes.txt`
+  omits).
+- Corrected the domain-separation sentence in `docs/DESIGN.md` 3.6 (the type
+  name is in the record and body domains only).
+- No Go code, vector, fixture, expected report or Python reader changed; the
+  format stays 1.0.0. `go test ./...` passes and the Python reader passes all
+  76 vectors.
+
 ## v1.0.0 - frozen specification and M4 hardening
 
 - Frozen normative specification at [`docs/SPEC-v1.md`](docs/SPEC-v1.md), merging

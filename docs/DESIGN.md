@@ -70,7 +70,7 @@ Each body, terms, offer terms and material has its own 16-byte salt from crypto/
 
 3.5 Declared history. Signed predecessor references commit the signer to a declared causal history, not to everything it possessed, saw or knew. A record's history is itself plus the closure of prev and its typed citations (basis, offer, request, grants, sources). M-2, M-5, M-6 and the Rejected/Mismatch split use the acceptor's history: what it cited, not what it knew. Citing another item's record invalidates the citer. Two origins for one item make positions "unavailable: two origins". A differing terms digest fails M-1. A cycle (a SHA-256 collision) is a format error. A missing ancestor leaves dependent checks unknown. A legitimate later transfer never invalidates the acceptance it cites.
 
-3.6 Domain separation. The type name is in every domain, so an offer's signature never verifies as an acceptance, nor a body as a header. Safety against transport signatures is claimed only after checking the transport's actual signing input, before any a2a key signs (M2).
+3.6 Domain separation. The type name is in the record and body domains, so an offer's signature never verifies as an acceptance, nor one type's body digest as another's; the terms, offer-terms, material, trust, report and fixture domains carry no type name (corrected by addendum v1.1 6.3). Safety against transport signatures is claimed only after checking the transport's actual signing input, before any a2a key signs (M2).
 
 3.7 Disclosure. Headers are at least L1, higher where they reveal more; a body may be withheld (6.7).
 
