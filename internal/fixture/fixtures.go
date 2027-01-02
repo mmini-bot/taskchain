@@ -23,6 +23,10 @@ var defs = []fixtureDef{
 	{name: "f007-single-use", build: buildF007},
 	{name: "f008-single-refusal", build: buildF008},
 	{name: "f009-roster-negatives", build: buildF009},
+	{name: "f142-v042-keyed-job-no-roster", build: buildF142},
+	{name: "f143-v043-stuck-assignee", build: buildF143},
+	{name: "f144-v044-delayed-acceptance", build: buildF144},
+	{name: "f149-v049-unreachable-owner", build: buildF149},
 }
 
 // Names returns the fixture directory names in order.

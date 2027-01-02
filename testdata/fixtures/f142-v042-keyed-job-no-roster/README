@@ -1,0 +1,32 @@
+f142-v042-keyed-job-no-roster
+
+Blueprint: V42 (bp26 5.4; bp212 2.5.5, 5.3 case 2): a keyed job at G1 with
+no roster. P (human) and Q (agent) hold self-generated keys; there is no
+organisation or task roster.
+
+History (one item "task-142", G1 no-roster, stage 0 "analyst", exposed data
+L0, bindings bP and bQ, pinned policy p1 version 1):
+  r0 origin by P; terms G1 with envelope and policy p1; no roster.
+  g1 P's standing grant to Q's key: source zero (P's own data at L0), no
+     lifetime; scope accept role analyst and read data at L0 over the exposed
+     data digest of r1.
+  r1 offer P->Q (basis r0), stage 0 analyst, offer terms with compliant
+     declarations and agreeing limits (effort two hours, time one day on the
+     named clock "day", disclosure L0 to P and Q, zero loss), exposed data L0;
+     cites standing grant g1.
+  r3 Q accepts r1 with its claim record; permission source issuer grant (g1),
+     grants [g1]; cites the offer terms digest with checking 1.
+
+Trust: policies.json pins p1 (digest D("taskchain/v1/fixture-policy",
+fixture, 0x00, "p1"), version 1); bindings bP and bQ are held with the
+records in every bundle. Policy p1 digest is pinned in trust.
+
+Record labels and salts (8.1):
+  bP body; bQ body; g1 body; r0 body, terms; r1 body, offer-terms;
+  r1 material:disc; r1 material:data; r3 body.
+
+Readers/steps:
+  P/4  check readers/P/4/bundle -t readers/P/4/trust  (r3 Accepted, assignee Q,
+       owner P; exit 0)
+  Q/3  check readers/Q/3/bundle -t readers/Q/3/trust  (r3 Accepted, assignee Q,
+       owner P; exit 0)
