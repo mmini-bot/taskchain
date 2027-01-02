@@ -18,6 +18,10 @@
   omits).
 - Corrected the domain-separation sentence in `docs/DESIGN.md` 3.6 (the type
   name is in the record and body domains only).
+- Corrected after a second review: A9.4 now defines maximal tips as counting
+  acceptances absent from every other counting acceptance's declared history,
+  and the diagnostic rules assign leading-zero uints to F10 only and state one
+  phase precedence rule matching `internal/canon` and `internal/record`.
 - No Go code, vector, fixture, expected report or Python reader changed; the
   format stays 1.0.0. `go test ./...` passes and the Python reader passes all
   76 vectors.

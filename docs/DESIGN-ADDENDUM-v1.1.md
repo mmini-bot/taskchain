@@ -55,8 +55,9 @@ else "open". DECISION: an incomparable completion and transfer gives
 1.4 Branch tips, positions, last common record. Counting acceptances: verdict
 Accepted, or Mismatch on a 6.4(c) fork branch, or (final only) any step (1)
 fork branch not Rejected; invalid acceptances are never tips (derive.go
-derivePosition). Maximal tips are counted acceptances holding no other counted
-acceptance in their history. One maximal tip: kind "assignee", its signer.
+derivePosition). Maximal tips are counted acceptances absent from every other
+counted acceptance's history (no other counted acceptance has one in its
+history). One maximal tip: kind "assignee", its signer.
 Several: "candidates", keys the distinct signers sorted bytewise,
 "last_common" the item's own record in every maximal tip's history with the
 greatest topological index ("" when none). DECISION: the topological order,
@@ -262,24 +263,27 @@ start for body internals; 0 for file-level codes. F05, F07, F08, F09: the
 offending field or element tag byte. F06: the next field's tag or the
 containing struct's end. F11: the field tag for schema range, kind, length
 and list-count violations; the value's first byte for a text byte out of range
-or a leading-zero or overlong uint. F10: the first differing byte on
-re-encode, the first value byte for a leading-zero uint, else the first length
-byte. F12: the later element's tag. F13: the tag of the field whose contents
-would exceed depth 8. F14: the signature's first byte. F16: the body start.
+or an overlong uint. F10: the first differing byte on re-encode, the first
+value byte for a leading-zero uint, else the first length byte. F12: the later
+element's tag. F13: the tag of the field whose contents would exceed depth 8.
+F14: the signature's first byte. F16: the body start.
 F15, F17, F18, F19: 0 unless trust parsing carries a position (canon.go errAt,
 schema.go FirstError; vectors negative-F05 to F13, F16; V-D9 F13 at 21;
 NOTES.md 9).
 
-6.5 Lowest offset and depth before schema. Within one phase errors are chosen
-by lowest offset, then lowest code (canon.FirstError). Phases run in this fixed
-order, the first phase with an error deciding: framing; header schema-free
-decode (tag order, kinds, minimal lengths, sets, then depth F13); header
-schema; signature; body length and digest (F16 at body start); body
-schema-free decode; body schema; body semantics; trailing bytes. DECISION:
-depth is enforced before any schema check, so an F13 later in a body is
-reported ahead of an earlier-offset schema error; consequence: readers must
-follow the phase order, not merge phases by offset (record.go parseRecord,
-canon.go Decode; NOTES.md 10).
+6.5 Selection and phase order. Within one phase errors are chosen by lowest
+offset, then lowest code (canon.FirstError). Phases run in this fixed order,
+the first phase with an error deciding: framing (magic F01, header length
+F02); schema-free decode of the header (tag order, kinds, minimal lengths,
+sets, then depth F13); header schema and header semantic checks selected
+together; signature (F14); body length framing (F03); body validation, in
+which the digest (F16 at the body start), the schema-free decode of the body
+and, when decoding succeeds, the body schema and semantic checks are selected
+together by lowest offset, then lowest code; trailing bytes (F04). DECISION:
+depth is enforced before any schema check on its container, so an F13 later
+in the header or body is reported ahead of an earlier-offset schema error;
+consequence: readers must follow the phase order, not merge phases by offset
+(record.go parseRecord, canon.go Decode; NOTES.md 10).
 
 7. OPEN (OWNER)
 
