@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mmini-bot/taskchain/internal/keys"
 	"github.com/mmini-bot/taskchain/internal/record"
@@ -34,6 +35,7 @@ var defs = []fixtureDef{
 	{name: "f153-v053-single-use-completion-reported", build: buildF153V53CompletionReported},
 	{name: "f154-v054-both-gone", build: buildF154V54BothGone},
 	{name: "f154-v054-both-gone-v", build: buildF154V54BothGoneV},
+	{name: "f156-v063-grant-cascade-expiry", build: buildF156},
 }
 
 // Names returns the fixture directory names in order.
@@ -65,12 +67,16 @@ func Cases(name string) ([]ExpectedCase, error) {
 func (b *Builder) expectedCasesOnly() []ExpectedCase {
 	out := make([]ExpectedCase, 0, len(b.expected))
 	for _, c := range b.expected {
+		peer := c.peerReport
+		if strings.HasPrefix(peer, "@self:") {
+			peer = strings.TrimPrefix(peer, "@self:")
+		}
 		out = append(out, ExpectedCase{
 			Fixture:    b.name,
 			Reader:     c.reader,
 			Step:       c.step,
 			Report:     c.report,
-			PeerReport: c.peerReport,
+			PeerReport: peer,
 			Exchanged:  c.exchanged,
 			Relied:     c.relied,
 			Exit:       c.exit,

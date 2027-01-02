@@ -1,0 +1,232 @@
+f156-v063-grant-cascade-expiry
+
+case: V63
+sheet: corpus/v063-grant-cascade-expiry/CASE.md
+source: bp212 5.4 V63; bp212 3.3.1; 3.5; 2.5.5
+tc1: 1.0.0
+readiness: full (differences from the sheet are recorded in QUESTIONS.md Q-48)
+stop: none
+roster: no roster in the records; party kind verified at G3 by the fleet
+  coordinator's assertions aH, aA, aB, aC in every reader's trust
+
+History (one item "task-156", no-roster records, terms grade G3, stages 0
+analyst and 1 reviewer with floor G3 and condition c1, one report point
+"return", terms with envelope, exposed data L1, advisory window on clock
+"day" point "one"):
+  r0   origin by H (reporter, default owner, first assignee), terms with
+       envelope.
+  g1   H's own standing grant to A key (scope: accept roles analyst and
+       reviewer, read level 1 over the exposed data; lifetime until T1 on
+       the named clock "day"), cited by r1 and r3.
+  r1   offer H->A stage 0 analyst, basis r0, citing g1.
+  r3   A accepts r1, stage 0 analyst, citing g1; signed before T1
+       (placement day@T1 before).
+  g2   A's derived standing grant to B key citing g1 (same scope, same
+       lifetime day@T1; within g1's scope; cascade applies), cited by r4,
+       r6, r7, r9, r10 and r11.
+  r4   offer A->B stage 1 reviewer, basis r3, citing g2.
+  r6   B accepts r4, stage 1 reviewer, citing g2; signed before T1
+       (placement day@T1 before); g1 and g2 stand on B's chain.
+  r7   offer B->C stage 1 reviewer, basis r6, citing g2 (the grant
+       inherited through B; nothing of B's own to C key).
+  r9   C accepts r7, stage 1 reviewer, citing g2 and nothing of its own;
+       signed before T1; Rejected (M-5 no positive grant: g2 is A's grant
+       to B, not a grant to C).
+  r10  offer B->C stage 1 reviewer, basis r6, citing the expired g2;
+       made after T1 (placement day@T1 after).
+  r11  C accepts r10, stage 1 reviewer, citing g2 (whose source g1 is
+       carried by g2's header); signed after T1 (placement day@T1 after).
+Non-record event at step 07: the clock reaches T1; g1 expires and g2 falls
+with its source by cascade; expiry moves nothing, so assignee B and owner H
+are unchanged. The expiry is carried by the reader placement statements in
+trust/placements.json, not by a record.
+
+Holdings before exchange (actual delivery; the cited offer or basis of a
+delivered acceptance is carried so the checker can evaluate it):
+  H: 00 r0; 01 r0,r1; 02-03 r0,r1,r3; 04-05 +r4,r6; 06-07 +r7,r9; 08 +r10,r11.
+  A: 00 none; 01 r0,r1; 02 +r3; 03 +r4; 04-05 +r6; 06 +r7,r9; 07 +r10; 08 +r11.
+  B: 00 none; 01 r0; 02 +r1,r3; 03 +r4; 04 +r6; 05 +r7; 06 +r9; 07 +r10; 08 +r11.
+  C: 00-04 none; 05 r0,r1,r3,r4,r6,r7; 06 +r9; 07 +r10; 08 +r11.
+After exchange every reader holds every issued item record with the same
+trust placements. C's before-exchange trust omits any placement for r11 (the
+sheet's unavailable-standing case); the checker reports r11 as part of the
+step-08 fork instead (see QUESTIONS.md Q-48 for the differences from the
+sheet).
+
+Trust held by every reader: issuers.json pins coordinator K_C; assertions/
+holds aH (H, human), aA ("node1/A", agent), aB ("node1/B", agent), aC
+("node1/C", agent) signed by K_C; policies.json empty; placements.json holds
+day@T1 before for r3, r6, r9 and after for r10 and r11 (C before exchange
+holds no r11 placement). Bindings bH, bA, bB, bC and grants g1, g2 are held
+with the records in every bundle.
+
+Record labels and salts (8.1):
+  bH body; bA body; bB body; bC body; g1 body; g2 body;
+  r0 body, terms; r0 material:disc; r1 body, offer-terms; r3 body;
+  r4 body, offer-terms; r6 body; r7 body, offer-terms; r9 body;
+  r10 body, offer-terms; r11 body; r1 material:data.
+  aH body; aA body; aB body; aC body.
+
+Readers/steps and exits (exit 0 for steps 00 to 05; exit 2 for 06 to 07
+because C's acceptance r9 is Rejected; exit 3 for 08 because r9 and r11 are
+both valid records on branches neither history orders, class 3 Mismatch:
+Q-48):
+  before exchange: readers/<R>/<SS> for R in H, A, B, C and SS in 00..08:
+    taskchain check readers/<R>/<SS>/bundle -t readers/<R>/<SS>/trust
+  after exchange: readers/<R>/<SS>x with the peer report expected/peer-<SS>x.json:
+    taskchain check readers/<R>/<SS>x/bundle -t readers/<R>/<SS>x/trust \
+      -c expected/peer-<SS>x.json --exchanged
+  Exits: SS 00 to 05 -> 0; SS 06 to 07 -> 2; SS 08 -> 3. r3 Accepted from
+  step 02; r6 Accepted from step 04; assignee A after r3 and assignee B
+  after r6, owner H throughout; at step 07 expiry (placements day@T1 after
+  for r10, r11) moves nothing. r9 and r11 both fail M-5 no positive grant
+  (g2 is A's grant to B, not a grant to C); M-8 passes. At step 08 the
+  checker marks r9 and r11 Mismatch (class 3) with position candidates C
+  and last common r6, where the sheet expects both Rejected (and C before
+  exchange r11 Pending), position assignee B (Q-48).
+
+Per-reader/step commands and exit codes:
+  H/00  (exit 0)
+    taskchain check readers/H/00/bundle -t readers/H/00/trust
+  H/00x  (exit 0)
+    taskchain check readers/H/00x/bundle -t readers/H/00x/trust -c expected/peer-00x.json --exchanged
+  H/01  (exit 0)
+    taskchain check readers/H/01/bundle -t readers/H/01/trust
+  H/01x  (exit 0)
+    taskchain check readers/H/01x/bundle -t readers/H/01x/trust -c expected/peer-01x.json --exchanged
+  H/02  (exit 0)
+    taskchain check readers/H/02/bundle -t readers/H/02/trust
+  H/02x  (exit 0)
+    taskchain check readers/H/02x/bundle -t readers/H/02x/trust -c expected/peer-02x.json --exchanged
+  H/03  (exit 0)
+    taskchain check readers/H/03/bundle -t readers/H/03/trust
+  H/03x  (exit 0)
+    taskchain check readers/H/03x/bundle -t readers/H/03x/trust -c expected/peer-03x.json --exchanged
+  H/04  (exit 0)
+    taskchain check readers/H/04/bundle -t readers/H/04/trust
+  H/04x  (exit 0)
+    taskchain check readers/H/04x/bundle -t readers/H/04x/trust -c expected/peer-04x.json --exchanged
+  H/05  (exit 0)
+    taskchain check readers/H/05/bundle -t readers/H/05/trust
+  H/05x  (exit 0)
+    taskchain check readers/H/05x/bundle -t readers/H/05x/trust -c expected/peer-05x.json --exchanged
+  H/06  (exit 2)
+    taskchain check readers/H/06/bundle -t readers/H/06/trust
+  H/06x  (exit 2)
+    taskchain check readers/H/06x/bundle -t readers/H/06x/trust -c expected/peer-06x.json --exchanged
+  H/07  (exit 2)
+    taskchain check readers/H/07/bundle -t readers/H/07/trust
+  H/07x  (exit 2)
+    taskchain check readers/H/07x/bundle -t readers/H/07x/trust -c expected/peer-07x.json --exchanged
+  H/08  (exit 3)
+    taskchain check readers/H/08/bundle -t readers/H/08/trust
+  H/08x  (exit 3)
+    taskchain check readers/H/08x/bundle -t readers/H/08x/trust -c expected/peer-08x.json --exchanged
+  A/00  (exit 0)
+    taskchain check readers/A/00/bundle -t readers/A/00/trust
+  A/00x  (exit 0)
+    taskchain check readers/A/00x/bundle -t readers/A/00x/trust -c expected/peer-00x.json --exchanged
+  A/01  (exit 0)
+    taskchain check readers/A/01/bundle -t readers/A/01/trust
+  A/01x  (exit 0)
+    taskchain check readers/A/01x/bundle -t readers/A/01x/trust -c expected/peer-01x.json --exchanged
+  A/02  (exit 0)
+    taskchain check readers/A/02/bundle -t readers/A/02/trust
+  A/02x  (exit 0)
+    taskchain check readers/A/02x/bundle -t readers/A/02x/trust -c expected/peer-02x.json --exchanged
+  A/03  (exit 0)
+    taskchain check readers/A/03/bundle -t readers/A/03/trust
+  A/03x  (exit 0)
+    taskchain check readers/A/03x/bundle -t readers/A/03x/trust -c expected/peer-03x.json --exchanged
+  A/04  (exit 0)
+    taskchain check readers/A/04/bundle -t readers/A/04/trust
+  A/04x  (exit 0)
+    taskchain check readers/A/04x/bundle -t readers/A/04x/trust -c expected/peer-04x.json --exchanged
+  A/05  (exit 0)
+    taskchain check readers/A/05/bundle -t readers/A/05/trust
+  A/05x  (exit 0)
+    taskchain check readers/A/05x/bundle -t readers/A/05x/trust -c expected/peer-05x.json --exchanged
+  A/06  (exit 2)
+    taskchain check readers/A/06/bundle -t readers/A/06/trust
+  A/06x  (exit 2)
+    taskchain check readers/A/06x/bundle -t readers/A/06x/trust -c expected/peer-06x.json --exchanged
+  A/07  (exit 2)
+    taskchain check readers/A/07/bundle -t readers/A/07/trust
+  A/07x  (exit 2)
+    taskchain check readers/A/07x/bundle -t readers/A/07x/trust -c expected/peer-07x.json --exchanged
+  A/08  (exit 3)
+    taskchain check readers/A/08/bundle -t readers/A/08/trust
+  A/08x  (exit 3)
+    taskchain check readers/A/08x/bundle -t readers/A/08x/trust -c expected/peer-08x.json --exchanged
+  B/00  (exit 0)
+    taskchain check readers/B/00/bundle -t readers/B/00/trust
+  B/00x  (exit 0)
+    taskchain check readers/B/00x/bundle -t readers/B/00x/trust -c expected/peer-00x.json --exchanged
+  B/01  (exit 0)
+    taskchain check readers/B/01/bundle -t readers/B/01/trust
+  B/01x  (exit 0)
+    taskchain check readers/B/01x/bundle -t readers/B/01x/trust -c expected/peer-01x.json --exchanged
+  B/02  (exit 0)
+    taskchain check readers/B/02/bundle -t readers/B/02/trust
+  B/02x  (exit 0)
+    taskchain check readers/B/02x/bundle -t readers/B/02x/trust -c expected/peer-02x.json --exchanged
+  B/03  (exit 0)
+    taskchain check readers/B/03/bundle -t readers/B/03/trust
+  B/03x  (exit 0)
+    taskchain check readers/B/03x/bundle -t readers/B/03x/trust -c expected/peer-03x.json --exchanged
+  B/04  (exit 0)
+    taskchain check readers/B/04/bundle -t readers/B/04/trust
+  B/04x  (exit 0)
+    taskchain check readers/B/04x/bundle -t readers/B/04x/trust -c expected/peer-04x.json --exchanged
+  B/05  (exit 0)
+    taskchain check readers/B/05/bundle -t readers/B/05/trust
+  B/05x  (exit 0)
+    taskchain check readers/B/05x/bundle -t readers/B/05x/trust -c expected/peer-05x.json --exchanged
+  B/06  (exit 2)
+    taskchain check readers/B/06/bundle -t readers/B/06/trust
+  B/06x  (exit 2)
+    taskchain check readers/B/06x/bundle -t readers/B/06x/trust -c expected/peer-06x.json --exchanged
+  B/07  (exit 2)
+    taskchain check readers/B/07/bundle -t readers/B/07/trust
+  B/07x  (exit 2)
+    taskchain check readers/B/07x/bundle -t readers/B/07x/trust -c expected/peer-07x.json --exchanged
+  B/08  (exit 3)
+    taskchain check readers/B/08/bundle -t readers/B/08/trust
+  B/08x  (exit 3)
+    taskchain check readers/B/08x/bundle -t readers/B/08x/trust -c expected/peer-08x.json --exchanged
+  C/00  (exit 0)
+    taskchain check readers/C/00/bundle -t readers/C/00/trust
+  C/00x  (exit 0)
+    taskchain check readers/C/00x/bundle -t readers/C/00x/trust -c expected/peer-00x.json --exchanged
+  C/01  (exit 0)
+    taskchain check readers/C/01/bundle -t readers/C/01/trust
+  C/01x  (exit 0)
+    taskchain check readers/C/01x/bundle -t readers/C/01x/trust -c expected/peer-01x.json --exchanged
+  C/02  (exit 0)
+    taskchain check readers/C/02/bundle -t readers/C/02/trust
+  C/02x  (exit 0)
+    taskchain check readers/C/02x/bundle -t readers/C/02x/trust -c expected/peer-02x.json --exchanged
+  C/03  (exit 0)
+    taskchain check readers/C/03/bundle -t readers/C/03/trust
+  C/03x  (exit 0)
+    taskchain check readers/C/03x/bundle -t readers/C/03x/trust -c expected/peer-03x.json --exchanged
+  C/04  (exit 0)
+    taskchain check readers/C/04/bundle -t readers/C/04/trust
+  C/04x  (exit 0)
+    taskchain check readers/C/04x/bundle -t readers/C/04x/trust -c expected/peer-04x.json --exchanged
+  C/05  (exit 0)
+    taskchain check readers/C/05/bundle -t readers/C/05/trust
+  C/05x  (exit 0)
+    taskchain check readers/C/05x/bundle -t readers/C/05x/trust -c expected/peer-05x.json --exchanged
+  C/06  (exit 2)
+    taskchain check readers/C/06/bundle -t readers/C/06/trust
+  C/06x  (exit 2)
+    taskchain check readers/C/06x/bundle -t readers/C/06x/trust -c expected/peer-06x.json --exchanged
+  C/07  (exit 2)
+    taskchain check readers/C/07/bundle -t readers/C/07/trust
+  C/07x  (exit 2)
+    taskchain check readers/C/07x/bundle -t readers/C/07x/trust -c expected/peer-07x.json --exchanged
+  C/08  (exit 3)
+    taskchain check readers/C/08/bundle -t readers/C/08/trust
+  C/08x  (exit 3)
+    taskchain check readers/C/08x/bundle -t readers/C/08x/trust -c expected/peer-08x.json --exchanged

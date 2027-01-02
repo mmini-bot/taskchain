@@ -363,11 +363,28 @@ func (b *Builder) freezeExpected(outDir string) error {
 		if err != nil {
 			return fmt.Errorf("load trust %s/%s: %w", c.reader, c.step, err)
 		}
+		peerName := c.peerReport
+		if strings.HasPrefix(peerName, "@self:") {
+			peerName = strings.TrimPrefix(peerName, "@self:")
+			peerPath := filepath.Join(outDir, "expected", peerName)
+			if _, statErr := os.Stat(peerPath); statErr != nil {
+				pres, err := check.Check(bun, tr, nil, check.Options{Exchanged: false, Relied: c.relied})
+				if err != nil {
+					return fmt.Errorf("check %s/%s peer: %w", c.reader, c.step, err)
+				}
+				if err := os.MkdirAll(filepath.Join(outDir, "expected"), 0o755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(peerPath, pres.JSON, 0o644); err != nil {
+					return err
+				}
+			}
+		}
 		var reports [][]byte
-		if c.peerReport != "" {
-			data, err := os.ReadFile(filepath.Join(outDir, "expected", c.peerReport))
+		if peerName != "" {
+			data, err := os.ReadFile(filepath.Join(outDir, "expected", peerName))
 			if err != nil {
-				return fmt.Errorf("load peer report %s: %w", c.peerReport, err)
+				return fmt.Errorf("load peer report %s: %w", peerName, err)
 			}
 			reports = append(reports, data)
 		}
@@ -386,7 +403,7 @@ func (b *Builder) freezeExpected(outDir string) error {
 			Reader:     c.reader,
 			Step:       c.step,
 			Report:     c.report,
-			PeerReport: c.peerReport,
+			PeerReport: peerName,
 			Exchanged:  c.exchanged,
 			Relied:     c.relied,
 			Exit:       c.exit,
@@ -425,11 +442,28 @@ func (b *Builder) freezeExpectedInPlace(outDir string) error {
 		if err != nil {
 			return fmt.Errorf("load trust %s/%s: %w", c.reader, c.step, err)
 		}
+		peerName := c.peerReport
+		if strings.HasPrefix(peerName, "@self:") {
+			peerName = strings.TrimPrefix(peerName, "@self:")
+			peerPath := filepath.Join(outDir, "expected", peerName)
+			if _, statErr := os.Stat(peerPath); statErr != nil {
+				pres, err := check.Check(bun, tr, nil, check.Options{Exchanged: false, Relied: c.relied})
+				if err != nil {
+					return fmt.Errorf("check %s/%s peer: %w", c.reader, c.step, err)
+				}
+				if err := os.MkdirAll(filepath.Join(outDir, "expected"), 0o755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(peerPath, pres.JSON, 0o644); err != nil {
+					return err
+				}
+			}
+		}
 		var reports [][]byte
-		if c.peerReport != "" {
-			data, err := os.ReadFile(filepath.Join(outDir, "expected", c.peerReport))
+		if peerName != "" {
+			data, err := os.ReadFile(filepath.Join(outDir, "expected", peerName))
 			if err != nil {
-				return fmt.Errorf("load peer report %s: %w", c.peerReport, err)
+				return fmt.Errorf("load peer report %s: %w", peerName, err)
 			}
 			reports = append(reports, data)
 		}
@@ -453,7 +487,7 @@ func (b *Builder) freezeExpectedInPlace(outDir string) error {
 			Reader:     c.reader,
 			Step:       c.step,
 			Report:     c.report,
-			PeerReport: c.peerReport,
+			PeerReport: peerName,
 			Exchanged:  c.exchanged,
 			Relied:     c.relied,
 			Exit:       c.exit,
