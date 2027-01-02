@@ -1,0 +1,26 @@
+f153-v053-single-use-completion-reported
+
+Blueprint: V53 (bp26 5.4; bp26 3.2.3): silent terms default to a report to
+the owner at completion. This fixture carries the whole tc1 history (no
+roster, G1).
+
+History (one item "task-153-completion-reported", G1 no-roster, stage 0
+"analyst", exposed data L1, bindings bH and bA, terms silent on report
+points):
+  g1 H's standing grant to A (analyst, L1).
+  r0 origin by H (no report-point field, the silent default).
+  r1 offer H->A citing r0 and g1; r3 A accepts r1 citing g1: Accepted;
+     assignee A, owner H.
+  r4 A's completion (basis r3), result material "result" of label r4.
+  r5 A's report to the owner H at point "completion" (basis r3, prev r4):
+     valid under the silent default; moves nothing; state completed;
+     assignee A, owner H.
+
+Record labels and salts (8.1):
+  bH body; bA body; g1 body; r0 body, terms; r1 body, offer-terms; r3 body;
+  r4 body, material:result; r5 body; r1 material:disc; r1 material:data.
+
+Readers/steps:
+  H/5  check readers/H/5/bundle -t readers/H/5/trust  (r3 Accepted, r4 and
+       r5 counts; state completed, assignee A, owner H; exit 0)
+  A/5  check readers/A/5/bundle -t readers/A/5/trust  (same; exit 0)

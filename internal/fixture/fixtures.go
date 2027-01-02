@@ -27,6 +27,13 @@ var defs = []fixtureDef{
 	{name: "f143-v043-stuck-assignee", build: buildF143},
 	{name: "f144-v044-delayed-acceptance", build: buildF144},
 	{name: "f149-v049-unreachable-owner", build: buildF149},
+	{name: "f153-v053-single-use-chat-line", build: buildF153V53ChatLine},
+	{name: "f153-v053-single-use-used-twice", build: buildF153V53UsedTwice},
+	{name: "f153-v053-single-use-mutually-unseen", build: buildF153V53MutuallyUnseen},
+	{name: "f153-v053-single-use-no-report-points", build: buildF153V53NoReportPoints},
+	{name: "f153-v053-single-use-completion-reported", build: buildF153V53CompletionReported},
+	{name: "f154-v054-both-gone", build: buildF154V54BothGone},
+	{name: "f154-v054-both-gone-v", build: buildF154V54BothGoneV},
 }
 
 // Names returns the fixture directory names in order.

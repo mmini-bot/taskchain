@@ -1,0 +1,25 @@
+f153-v053-single-use-chat-line
+
+Blueprint: V53 (bp26 5.4; bp26 3.3.1 "Only a signed record counts; a
+spoken, informal or forwarded line authorises nothing"): a chat-line
+permission. A's acceptance r3 cites no signed authorisation (permission
+source 1, no grants); r1 carries no grant either. M-5 fails with no
+positive grant; r3 is Rejected and counts nothing; assignee H remains,
+owner H. This fixture carries the whole tc1 history (no roster, G1).
+
+History (one item "task-153-chat-line", G1 no-roster, stage 0 "analyst",
+exposed data L1, bindings bH and bA):
+  r0 origin by H (terms with envelope).
+  r1 offer H->A stage 0 analyst citing r0; no grant.
+  r3 A's acceptance of r1 citing the offer terms digest with checking 1,
+     permission source 1 with no grants (the chat-line permission is no
+     signed record).
+
+Record labels and salts (8.1):
+  bH body; bA body; r0 body, terms; r1 body, offer-terms; r3 body;
+  r1 material:disc; r1 material:data.
+
+Readers/steps:
+  H/4  check readers/H/4/bundle -t readers/H/4/trust  (r3 Rejected, M-5
+       no positive grant; assignee H, owner H; exit 2)
+  A/3  check readers/A/3/bundle -t readers/A/3/trust  (same; exit 2)

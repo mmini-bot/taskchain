@@ -1,0 +1,53 @@
+f154-v054-both-gone
+
+Blueprint: V54(i) to (iv) (bp26 5.4; bp212 5.4, 3.2.2, 4.4 class 2, 4.5):
+installed owner S1 and assignee A both gone. This fixture carries the shared
+tc1 prefix: r0 origin by H (reporter, terms naming S1 as owner), r1 offer
+H->A, r3 A's acceptance. It stops at S1's installation claim (owner record),
+which is beyond tc1 v1. Under the roster tc1 reports the owner unavailable
+and no settled position (tc1 2.3), a listed difference.
+
+Stops for the variants sharing this fixture (Q-4, Q-11):
+  (i)   S1's installation claim; class 2 records, H's reclaim and decision,
+        B's acceptance, the "decision before the claim" and return sub-cases
+        are paper.
+  (ii)  S1's installation claim; A's change request, C's claim and decision,
+        B's acceptance are paper.
+  (iii) S1's installation claim; nothing later is an offer or acceptance;
+        suspended pending an authorised initiator (O-23); no row names B as
+        assignee or receiver.
+  (iv)  S1's installation claim; class 2 records, I's change request, C's
+        claim and reassignment, B's acceptance paper, with both D-9 variants.
+
+History (one item "task-154-both-gone", G3 org roster fleet version 1, entries
+H, S1, A, B, C, I, D; stages 0 analyst and 1 reviewer floor G3; one report point
+"return"; terms owner kind 2 key S1; terms with envelope):
+  r0 origin by H (entry H); reporter H, first assignee H; owner named S1 by
+     the terms (not yet installed).
+  r1 offer H->A stage 0 analyst (basis r0), entry H.
+  r3 A accepts r1 (stage 0 analyst), entry A, permission source organisation
+     roster 2, condition c1 supported citing E_A.
+  Offers carry no offer-terms with a roster; acceptances carry no claim at
+     G3 (the key binding stands in).
+
+Trust held by every reader: issuers.json pins coordinator K_C; rosters/ holds
+b_C (K_C's binding, facts unknown) and entries E_H (human, owner), E_S1
+(human, owner), E_A ("node1/A", agent, node "node1", analyst), E_B
+("node1/B", agent, node "node1", reviewer), E_C ("node1/C", agent, node
+"node1", reviewer), E_I ("node1/I", agent, node "node1", reviewer);
+assertions/ holds aH, aS1, aA, aB, aC, aI, aD; policies.json empty;
+placements.json empty. Party bindings bH, bA are held with the records. The
+roster digest is the material digest (salt label "roster", field
+"material:roster") of canonical JSON {"entries":[A,B,C,D,H,I,S1],"id":"fleet",
+"issuer":<K_C>,"version":1}, each body the entry's header 11 digest.
+
+Record labels and salts (8.1):
+  b_C body; E_H body; E_S1 body; E_A body; E_B body; E_C body; E_I body; E_D body;
+  bH body; bA body; aH body; aS1 body; aA body; aB body; aC body; aI body;
+  aD body;
+  r0 body, terms; r0 material:disc; r1 body; r3 body; roster material:roster.
+
+Readers/steps:
+  H/4  check readers/H/4/bundle -t readers/H/4/trust  (r3 Accepted; owner
+       unavailable, position unavailable; exit 1)
+  A/4  check readers/A/4/bundle -t readers/A/4/trust  (same; exit 1)

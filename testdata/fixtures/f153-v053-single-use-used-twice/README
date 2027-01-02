@@ -1,0 +1,28 @@
+f153-v053-single-use-used-twice
+
+Blueprint: V53 (bp26 5.4; bp26 3.3.1): a single-use authorisation used
+twice, the second signer's chain holding the first use: the first stands,
+the second is rejected. This fixture carries the whole tc1 history (no
+roster, G1).
+
+History (one item "task-153-used-twice", G1 no-roster, stage 0 "analyst",
+exposed data L1, bindings bH and bA):
+  g1 H's single allow to A (count 1) targeting stage 0, act 1, key A;
+     scope accept analyst + read level 1 over data; source zero; no lifetime.
+  r0 origin by H (terms with envelope).
+  r1 offer H->A citing r0 and g1.
+  r3 A accepts r1 citing g1: Accepted; assignee A; g1 used (first use stands).
+  r4 a second offer H->A citing r0 and g1, its declared history omitting r3.
+  r5 A accepts r4 citing g1, its previous set holding r3: r5's declared
+     history contains the first use, so M-2 fails (offer r4's basis is not
+     the assignee) and M-5 fails (single use consumed); r5 Rejected;
+     assignee A remains.
+
+Record labels and salts (8.1):
+  bH body; bA body; g1 body; r0 body, terms; r1 body, offer-terms; r3 body;
+  r4 body, offer-terms; r5 body; r1 material:disc; r1 material:data.
+
+Readers/steps:
+  H/5  check readers/H/5/bundle -t readers/H/5/trust  (r3 Accepted; r5
+       Rejected on M-2 and M-5; assignee A, owner H; exit 2)
+  A/5  check readers/A/5/bundle -t readers/A/5/trust  (same; exit 2)
