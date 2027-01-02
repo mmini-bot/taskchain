@@ -313,16 +313,10 @@ func (c *checker) checkM4(it *ItemState, acc *AcceptanceState) CheckResult {
 			return failCheck("M-4/condition-unknown")
 		}
 	}
-	belowG3 := terms.Envelope == nil || (len(terms.Dangerous.Categories) > 0 && terms.Dangerous.Decider != nil)
-	if !belowG3 {
-		grade := terms.Grade
-		if grade == "G3" || grade == "G4" {
-			belowG3 = false
-		} else {
-			belowG3 = true
-		}
-	}
-	if belowG3 {
+	// The claim threshold uses the same below-G3 predicate as the origin
+	// floor: envelope absent, or a dangerous category with a person decider.
+	// Terms 8 grade text is a plain field and is never compared.
+	if termsBelowG3(terms) {
 		if ab.Claim == nil {
 			return failCheck("M-4/claim-missing")
 		}

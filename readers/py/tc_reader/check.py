@@ -127,15 +127,6 @@ def _offer_terms(node):
     }
 
 
-def _grade_num(text):
-    try:
-        if isinstance(text, str) and text.startswith("G"):
-            return int(text[1:])
-    except ValueError:
-        pass
-    return 0
-
-
 def _limit_effort(limits):
     if limits is None:
         return None
@@ -971,9 +962,13 @@ class Checker:
             return first_fail
         if first_unknown is not None:
             return first_unknown
-        # claim record below G3
-        gnum = _grade_num(terms["grade"])
-        if gnum < 3:
+        # claim record below G3: same predicate as the origin floor
+        # (envelope absent, or dangerous category with a person decider;
+        # terms 8 grade text is a plain field and is never compared)
+        below_g3 = terms["envelope"] is None or (
+            terms["dangerous"]["categories"] and
+            terms["dangerous"]["decider"] is not None)
+        if below_g3:
             claim = a.b[5]
             if claim is None:
                 return _fail("M-4/claim-missing", [])

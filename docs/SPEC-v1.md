@@ -1,13 +1,17 @@
-taskchain - SPECIFICATION v1.0.1 (FROZEN)
+taskchain - SPECIFICATION v1.0.2 (FROZEN)
 
-Frozen normative specification of taskchain version 1.0.1. It is the merged text
+Frozen normative specification of taskchain version 1.0.2. It is the merged text
 of DESIGN v4, the M3 addendum (roster evidence) and the semantics addendum
 (DESIGN-ADDENDUM-v1.1): the amendments (A0) and rules (A1-A8, then A9-A14) are
 folded into the sections they amend, each marked as part of its version. No
 rule was changed at the freeze of v1.0.0. Version 1.0.1 changes no format,
 record, digest, vector or fixture; it settles the semantics the round-64b
-review found missing, in A9 to A14 and in the sections marked (v1.0.1). The
-errata note in A7 fixes the stage-floor wording of fixture f001: its terms
+review found missing, in A9 to A14 and in the sections marked (v1.0.1). Version
+1.0.2 is one rule change from addendum v1.1 decision O-2 (owner option c): the
+claim threshold uses the same below-G3 predicate as the origin floor and the
+before-acting stop (terms 13 envelope absent, or terms 11 names a dangerous
+category with a person decider); terms 8 grade text is a plain field and is
+never compared. The errata note in A7 fixes the stage-floor wording of fixture f001: its terms
 floors are 2, 2, 3 and the entries' grade 3 satisfies them. docs/DESIGN.md,
 docs/DESIGN-M3.md and docs/DESIGN-ADDENDUM-v1.1.md are reference documents
 only; where this document and the addendum differ in wording, this document is
@@ -17,11 +21,13 @@ Change note. DESIGN v4 = DESIGN v3 plus the round-54 review fixes (three items) 
 
 Change note, v1.0.1. Format and vectors unchanged. Added A9 (validity and branch derivation), A10 (grant standing and coverage), A11 (roster evidence details), A12 (report and comparison), A13 (reason codes, diagnostics, exits), A14 (byte-level rules) and Appendix A (docs/SPEC-v1-codes.txt). Clarified in place: 2.2, 2.3, 2.4, 3.2, 3.4, 3.5, 3.6, 3.10, 5.2, 5.3, 6.2, 6.4, 6.6, 7.1, 7.4, 8.3, 12. Each such clause is marked (v1.0.1). DESIGN.md 3.6 carries one corrected sentence (A14.3).
 
+Change note, v1.0.2. Rule change from addendum v1.1 decision O-2, option (c). Below G3 means terms 13 envelope absent, or terms 11 names at least one dangerous category with a person decider (decider present). The origin floor (2.2), the M-4 claim threshold (6.5) and the before-acting stop (6.8) all use this one predicate. Terms 8 grade is plain text and is never compared; the claim record is required, and its role and conditions checked, exactly when below G3. Touched: 1 (non-goals), 2.2, 3.3 (terms and acceptance), 6.5, 6.8, A13.1 and Appendix A version reference. No format, record, digest, vector or fixture expected report changed; error codes and reasons are unchanged.
+
 1. GOALS, NON-GOALS, AUDIENCE, WORKED EXAMPLE, GLOSSARY
 
 Goals. (1) Records for one item's history, binding statements and grants. (2) One canonical encoding, implementable from this text alone. (3) An offline checker working from records and local trust evidence alone, deriving the assignee or named candidates, the owner, and per-acceptance verdicts: M-1 to M-6 and M-8 pass, fail or unknown; M-7 pass, fail, deferred or unavailable. (4) Stand-alone: no dependency on a2a, agentstatus or any other project; no network; no trusted clock. (5) Deterministic: identical inputs give byte-identical reports.
 
-Non-goals. No delivery, durable storage, roster formation, dispute judgement (P-4 to P-12), voting, described offers, cancellations or bids. No deciding of dangerous operations or human-only acts: if a party's bp 3.6 check 3 is yes below G3, taskchain writes an "outside the envelope" report and signs nothing further for that act. Reassignment, owner change and exception records are out of v1 (Q6).
+Non-goals. No delivery, durable storage, roster formation, dispute judgement (P-4 to P-12), voting, described offers, cancellations or bids. No deciding of dangerous operations or human-only acts: if a party's bp 3.6 check 3 is yes below G3 (terms 13 envelope absent, or terms 11 names a dangerous category with a person decider; v1.0.2), taskchain writes an "outside the envelope" report and signs nothing further for that act. Reassignment, owner change and exception records are out of v1 (Q6).
 
 Audience. Builders of agents that hand work on; a person checking who held an item; later projects feeding richer evidence.
 
@@ -38,7 +44,7 @@ Glossary (6.3 steps).
 2.1 Types. Item records: origin, offer (handover or return), acceptance (the only transfer record; carries the claim record), refusal, release request, release, completion, report, closure. Standing records: binding (4.1), grant, withdrawal (5), issuer assertion (4.2), roster entry (type 20, trust evidence only; A1).
 
 2.2 Validity. A decoded, verified record is valid, invalid or undetermined by its rule at its position (over its declared history, 3.5). Invalid records are listed with the rule and count and close nothing. A rule needing a predecessor to count (a basis, an offer, a closure basis) fails if it is invalid or Rejected, and is unknown, not failed, if it is undetermined or Pending. Undetermined records are listed with the reason and move, close and settle nothing. On a Mismatch branch (6.4), dependents are judged as if its acceptance counted, settling nothing; "branch" is not a report field (v1.0.1, A9.4). Validity and its reported reason follow A9.1 (v1.0.1): the first rule reached in a fixed order, cross-item overriding earlier results, and a missing ancestor converting only a would-be valid record to undetermined.
-- Origin: one per item; signer is reporter and first assignee; terms digest matches the body; cited policies appear in terms 12 and match any reader pin; origin floor met (G1 in the envelope; G3 where terms name a dangerous category with a person decider or have no envelope; grade evidence per A5).
+- Origin: one per item; signer is reporter and first assignee; terms digest matches the body; cited policies appear in terms 12 and match any reader pin; origin floor met (G1 in the envelope; G3 where below G3: terms 13 envelope absent or terms 11 names a dangerous category with a person decider; grade evidence per A5).
 - Offer: signer is assignee by its basis (M-2); prior = signer; receiver differs; stage in range; a return names the owner and a point marked return.
 - Acceptance: by the offer's named receiver; M-1 to M-8; within any lifetime a cited grant states; windows expire nothing.
 - Refusal, release: by the named receiver, citing an offer open in its history (a release's request must be this offer's); closes the offer; the prior assignee stays. Release request: by the issuer; closes nothing.
@@ -66,10 +72,10 @@ Types: 1 origin, 2 offer, 3 acceptance, 4 refusal, 5 release-request, 6 release,
 Header: 1 v u (1); 2 type e; 3 item t ("-" for binding, assertion, roster); 4 terms d (zero for those); 5 signer k; 6 binding d (zero only in a binding: itself); 7 prev S d (empty only for origin and standing records); 8 roster s {1 kind e (0 none, 1 org, 2 task); 2 issuer k O; 3 id t O; 4 version u O; 5 digest d O; 6 entry t O; none present for 0, all for 1, 3 to 6 for 2}; 9 hlevel e (1 to 3: headers name a key, so never L0); 10 blevel e (0 to 3); 11 body d. Type fields from 16. Bodies: 1 salt b (16 bytes), then fields from 2.
 
 - origin H 16 policies S s {1 id t; 2 version u; 3 digest d}. B 2 terms.
-- terms: 1 identifier t; 2 salt b; 3 outcome b; 4 stages L s {1 role t; 2 conditions S s {1 name t; 2 need e (1 declared suffices, 2 verified); 3 value b}; 3 floor e}, at least one, indexed from 0; 5 owner s {1 kind e (1 reporter, 2 named); 2 key k O}; 6 same-authority b O; 7 change-permission e (0 none, 1 permission, 2 refusal); 8 grade t; 9 points L s {1 name t; 2 return e (0 no, 1 yes)} O (absent: silent; empty: none); 10 reassignment e (0 only); 11 dangerous s {1 categories S t; 2 decider k O}; 12 policies (as origin); 13 envelope s O {1 declarations (as offer-terms 6); 2 limits (as offer-terms 7; disclosure keys empty, meaning each offer's issuer and receiver)} (absent: outside the envelope, origin floor G3, no-roster branch unavailable); 14 refusal-allowance u; 15 overlap O (absent); 16 dispute t.
+- terms: 1 identifier t; 2 salt b; 3 outcome b; 4 stages L s {1 role t; 2 conditions S s {1 name t; 2 need e (1 declared suffices, 2 verified); 3 value b}; 3 floor e}, at least one, indexed from 0; 5 owner s {1 kind e (1 reporter, 2 named); 2 key k O}; 6 same-authority b O; 7 change-permission e (0 none, 1 permission, 2 refusal); 8 grade t (plain text; never compared; v1.0.2); 9 points L s {1 name t; 2 return e (0 no, 1 yes)} O (absent: silent; empty: none); 10 reassignment e (0 only); 11 dangerous s {1 categories S t; 2 decider k O}; 12 policies (as origin); 13 envelope s O {1 declarations (as offer-terms 6); 2 limits (as offer-terms 7; disclosure keys empty, meaning each offer's issuer and receiver)} (absent: outside the envelope, below G3, origin floor G3, no-roster branch unavailable); 14 refusal-allowance u; 15 overlap O (absent); 16 dispute t.
 - offer H 16 kind e (1 handover, 2 return); 17 basis d; 18 prior k; 19 receiver k; 20 point t O (R on return). B 2 stage u (index into terms 4, out of range invalid; a return names the stage whose role the owner takes); 3 role t; 4 offer-terms O (R without roster, absent with one); 5 grants S d; 6 window s O {1 clock t; 2 point t}.
 - offer-terms: 1 salt b; 2 task b; 3 outcome b; 4 role t; 5 points (as terms 9); 6 declarations s {1 to 5: E-1 to E-5, e (0 not declared, 1 compliant)}; 7 limits s {1 effort s {1 amount u; 2 unit e (1 minutes, 2 compute units); 3 includes-checking e (0 no, 1 yes)}; 2 time s {1 kind e (1 event, 2 advisory window); 2 clock t O; 3 value t}; 3 disclosure S s {1 material d; 2 level e; 3 keys S k}; 4 loss b}; 8 exposed S s {1 data d; 2 level e}; 9 end t; 10 dispute t; 11 retention t; 12 overlap O (absent).
-- acceptance H 16 offer d. B 2 role t; 3 conditions S s {1 name t; 2 value b; 3 mark e; 4 evidence d O}; 4 permission s {1 source e (1 issuer grant, 2 org roster, 3 task roster); 2 grants S d}; 5 claim s O, R below G3 {1 role t; 2 conditions (as 3); 3 kind e (0 unknown, 1 human, 2 agent); 4 origin b O; 5 controllers b O}; 6 offer-terms d O and 7 checking e O, both R without roster (1: the receiver checks, E-5); 8 synthesis b O.
+- acceptance H 16 offer d. B 2 role t; 3 conditions S s {1 name t; 2 value b; 3 mark e; 4 evidence d O}; 4 permission s {1 source e (1 issuer grant, 2 org roster, 3 task roster); 2 grants S d}; 5 claim s O, R below G3 (below G3: terms 13 absent or terms 11 names a dangerous category with a person decider; v1.0.2) {1 role t; 2 conditions (as 3); 3 kind e (0 unknown, 1 human, 2 agent); 4 origin b O; 5 controllers b O}; 6 offer-terms d O and 7 checking e O, both R without roster (1: the receiver checks, E-5); 8 synthesis b O.
 - refusal, release-request H 16 offer d. B 2 reason b O. release: the same plus H 17 request d O.
 - completion H 16 basis d. B 2 result d; 3 criteria S t.
 - report H 16 point t; 17 basis d. B 2 text b O; 3 refs S d O.
@@ -117,7 +123,7 @@ testdata: one vector per type and struct, one negative vector per format code (3
 
 A decoder stops at its first error in the phase order of A14.5; within one phase errors are chosen by lowest offset, then lowest code. Reports sort errors by file path bytewise, then offset, then code.
 
-Reasons for invalid and undetermined records and for check values are codes "RULE/slug": RULE is a record type name, M-1 to M-8, ignored or merge; slug is [a-z0-9-]{1,32}, for example M-5/no-positive-grant (v1.0.1, A13.1). Appendix A (docs/SPEC-v1-codes.txt) is the exhaustive normative list for v1.0.1; testdata/codes.txt holds the same list less the six ignored/* and merge/* codes and four dynamically emitted grade codes, which it omits.
+Reasons for invalid and undetermined records and for check values are codes "RULE/slug": RULE is a record type name, M-1 to M-8, ignored or merge; slug is [a-z0-9-]{1,32}, for example M-5/no-positive-grant (v1.0.1, A13.1). Appendix A (docs/SPEC-v1-codes.txt) is the exhaustive normative list for v1.0.2; testdata/codes.txt holds the same list less the six ignored/* and merge/* codes and four dynamically emitted grade codes, which it omits.
 
 4. KEYS AND BINDING STATEMENTS
 
@@ -208,7 +214,7 @@ Ordering: items by id; digests and keys bytewise; errors per 3.10; other object 
 - M-1 (headers; offer terms from bodies): item and terms digest equal the offer's and origin's; the offer is held (else unknown); without roster, the acceptance's offer-terms digest is the offer's.
 - M-2: the offer is valid; its basis is the origin or an acceptance that counts in the acceptor's history and made the issuer assignee, with nothing in that history having moved the work away first. Offer or basis undetermined, or basis Pending: unknown.
 - M-3 (headers): acceptance signer = offer receiver.
-- M-4 (bodies): role equals the offer's and its stage's; every stage condition is present with the required value; marks per 4.1 (a "verified" need under no roster always fails); below G3 the claim record matches role and conditions.
+- M-4 (bodies): role equals the offer's and its stage's; every stage condition is present with the required value; marks per 4.1 (a "verified" need under no roster always fails); below G3 (terms 13 envelope absent, or terms 11 names a dangerous category with a person decider; terms 8 grade is not read; v1.0.2) the claim record matches role and conditions.
 - M-5, no-roster branch (decides alone). All must hold: offer terms compliant and agreeing (5.3), their digest cited by the acceptance with checking 1; permission source 1, and the acceptance's grants equal the offer's; at least one positive grant standing (5.2) from offer signer to acceptor, for this item, terms and stage, accepting the stage's role (none: fail), with a read act covering each exposed digest at its level; no single refusal of the act in its history; both bindings verified; cited policies matching reader pins (none: unknown) at the origin's version.
 - M-5, roster branch: A4 (with A3 entry verification and A2 entry meaning).
 - M-6: the offer is open in the acceptor's history: no valid refusal or release by its receiver, no other counting acceptance, no valid closure. Such a record undetermined: unknown.
@@ -275,7 +281,7 @@ Item alignment (bp 4.2). Separately from per-acceptance M-7, the checker compare
 2. it holds the permission with the evidence that blueprint section 3.3 requires for that act, each authorisation's standing established under design section 5.2;
 3. the category is resolved by the cited policy (unstated: unknown).
 
-Below G3 a dangerous or human-only act stops: sign refuses and offers an "outside-envelope" report. Unknown required evidence or standing blocks.
+Below G3 (the same predicate as the origin floor and the M-4 claim threshold: terms 13 envelope absent, or terms 11 names a dangerous category with a person decider) a dangerous or human-only act stops: sign refuses and offers an "outside-envelope" report. Unknown required evidence or standing blocks.
 
 7. INTERFACES
 

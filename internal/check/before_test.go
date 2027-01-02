@@ -152,6 +152,7 @@ func TestBeforeBelowG3StopAndOutsideEnvelopeReport(t *testing.T) {
 	bA := buildBinding(t, a, 81, "A")
 	policyDigest := digestByte(44)
 	terms, _ := fixtureOriginTerms(h, a, policyDigest, digestByte(55), 1)
+	terms.Envelope = nil
 	terms.Dangerous = record.Dangerous{Categories: []string{"none", "destructive"}}
 	terms.Grade = "G1"
 	termsBytes, err := record.EncodeTerms(terms)
@@ -221,5 +222,28 @@ func TestBeforeBelowG3StopAndOutsideEnvelopeReport(t *testing.T) {
 	}
 	if err := rep.Verify(); err != nil {
 		t.Fatalf("report signature: %v", err)
+	}
+}
+
+func TestTermsBelowG3Predicate(t *testing.T) {
+	decider := mustKey(9).Public()
+	env := &record.Envelope{}
+	cases := []struct {
+		name  string
+		terms record.Terms
+		want  bool
+	}{
+		{"envelope-grade-g1", record.Terms{Grade: "G1", Envelope: env, Dangerous: record.Dangerous{Categories: []string{"none"}}}, false},
+		{"envelope-grade-g2", record.Terms{Grade: "G2", Envelope: env, Dangerous: record.Dangerous{Categories: []string{"none"}}}, false},
+		{"envelope-grade-g3", record.Terms{Grade: "G3", Envelope: env, Dangerous: record.Dangerous{Categories: []string{"none"}}}, false},
+		{"envelope-grade-other", record.Terms{Grade: "not-a-grade", Envelope: env, Dangerous: record.Dangerous{Categories: []string{"none"}}}, false},
+		{"envelope-dangerous-no-decider", record.Terms{Grade: "G3", Envelope: env, Dangerous: record.Dangerous{Categories: []string{"destructive"}}}, false},
+		{"envelope-dangerous-decider", record.Terms{Grade: "G1", Envelope: env, Dangerous: record.Dangerous{Categories: []string{"destructive"}, Decider: &decider}}, true},
+		{"no-envelope-grade-g4", record.Terms{Grade: "G4", Dangerous: record.Dangerous{Categories: []string{"none"}}}, true},
+	}
+	for _, tc := range cases {
+		if got := termsBelowG3(&tc.terms); got != tc.want {
+			t.Errorf("%s: termsBelowG3 = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

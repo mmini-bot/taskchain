@@ -661,7 +661,7 @@ func (c *checker) validOrigin(it *ItemState, r *record.Record) ValResult {
 	// Origin floor: G1 in the envelope; G3 where terms name a dangerous
 	// category with a person decider or have no envelope (2.2, A5).
 	needF := 1
-	if t.Envelope == nil || (len(t.Dangerous.Categories) > 0 && t.Dangerous.Decider != nil) {
+	if termsBelowG3(&t) {
 		needF = 3
 	}
 	gr := c.gradeEvidence(r, r.Header.Signer, needF, 0)

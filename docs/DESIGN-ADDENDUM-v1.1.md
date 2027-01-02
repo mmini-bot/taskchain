@@ -5,7 +5,7 @@ review (six must-fix items). It changes no record, digest, fixture, report or
 code. Each rule states whether the Go code already does it (file, fixture or
 vector) or is a DECISION (text silent, or code differs; consequence stated).
 Section 8 lists decisions; Section 9 names Appendix A. SPEC-v1.md 1.0.1
-carries every rule inline.
+carries every rule inline; 1.0.2 resolves O-2 as option (c).
 
 1. SEMANTIC VALIDITY AND BRANCH DERIVATION
 
@@ -302,12 +302,14 @@ compares our local pending set with the peer's reported final one (4.2).
 Options: (a) keep this and the format for 1.0.1; (b) add "local_pending" in a
 later format version and compare local with local. Recommend (a).
 
-O-2. Origin floor and claim threshold. They use different predicates: the
-floor looks at envelope absence and dangerous categories with a person
-decider; the claim also needs terms 8 grade text to be exactly "G3" or "G4"
-(engine.go validOrigin; checks.go checkM4). Options: (a) keep both; (b) unify
-on the grade text; (c) unify on envelope and dangerous only. Recommend (c),
-with the grade text turned into an enum in a later format version.
+O-2. Origin floor and claim threshold. RESOLVED (owner option c, spec 1.0.2).
+The origin floor, the claim threshold and the before-acting stop use one
+predicate: below G3 means terms 13 envelope absent, or terms 11 names a
+dangerous category with a person decider (engine.go validOrigin and
+termsBelowG3; checks.go checkM4; before.go; readers/py check.py). Terms 8 grade
+text is a plain field and is never compared; the claim record is required, and
+its role and conditions checked, exactly when below G3. A typed grade enum
+remains a possible later format change.
 
 8. DECISIONS (new; D-1 to D-23 stand)
 
@@ -317,6 +319,11 @@ withdrawal; unordered withdrawal; single grant; empty lists; used fields;
 assertion contradiction; roster references; A4 exposure; grade evidence; -c
 without --exchanged; alignment item; check kind; phase order; terms digest
 TLV; domain type name.
+
+D-43 (resolves O-2; spec 1.0.2). Below G3 is one predicate: terms 13 envelope
+absent, or terms 11 names at least one dangerous category with a person decider
+(decider present). The origin floor, the M-4 claim threshold and the 6.8
+before-acting stop all use it; terms 8 grade is plain text and never compared.
 
 9. APPENDIX A
 

@@ -56,14 +56,12 @@ func parseBeforeAct(s string) (byte, string, error) {
 	return 0, "", fmt.Errorf("before: unknown act %q", s)
 }
 
+// termsBelowG3 is the single below-G3 predicate: terms 13 envelope absent, or
+// terms 11 names a dangerous category with a person decider. Terms 8 grade
+// text is a plain field and is never compared. The origin floor, the M-4
+// claim threshold and the before-acting stop all use it.
 func termsBelowG3(terms *record.Terms) bool {
-	if terms.Envelope == nil || (len(terms.Dangerous.Categories) > 0 && terms.Dangerous.Decider != nil) {
-		return true
-	}
-	if terms.Grade == "G3" || terms.Grade == "G4" {
-		return false
-	}
-	return true
+	return terms.Envelope == nil || (len(terms.Dangerous.Categories) > 0 && terms.Dangerous.Decider != nil)
 }
 
 func scopeHasReadLevel(g *record.Record, level byte) bool {

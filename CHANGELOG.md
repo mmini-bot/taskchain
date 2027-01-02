@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.0.2 - claim threshold unified on the origin-floor predicate
+
+- Rule change from addendum v1.1 decision O-2 (owner option c): the M-4
+  claim threshold now uses the same below-G3 predicate as the origin floor
+  and the 6.8 before-acting stop: terms 13 envelope absent, or terms 11
+  names at least one dangerous category with a person decider. Terms 8
+  grade is a plain field and is never compared; the claim record is
+  required, and its role and conditions checked, exactly when below G3.
+  Error codes and reasons are unchanged.
+- Implemented in the Go checker (`internal/check/checks.go`, `before.go`,
+  `engine.go`) and the Python second reader (`readers/py/tc_reader/check.py`),
+  with tests for the shared predicate and the M-4 claim threshold.
+  `docs/SPEC-v1.md` is bumped to v1.0.2; `docs/DESIGN.md` and
+  `docs/DESIGN-ADDENDUM-v1.1.md` state the unified rule and mark O-2
+  resolved as option (c) (D-43).
+- No format, record, digest, vector or fixture expected report changed.
+  `gofmt`, `go vet`, `go test ./...` and `taskchain vectors` (76) pass; the
+  Python reader passes its 76 vectors and reproduces all fixture reports it
+  reproduced before (f001-f009, f142-f153).
+
 ## v1.0.1 - semantics settled, format unchanged
 
 - Added [`docs/DESIGN-ADDENDUM-v1.1.md`](docs/DESIGN-ADDENDUM-v1.1.md): settles

@@ -42,6 +42,8 @@ type fixtureCfg struct {
 	offerBindingA        bool
 	extraOrigin          bool
 	originHLevel         byte
+	omitClaim            bool
+	dangerousDecider     bool
 }
 
 func pubHex(k *keys.Key) string {
@@ -183,6 +185,10 @@ func newFixture(t *testing.T, cfg fixtureCfg) *fixture {
 	policyDigest := digestByte(44)
 	dataDigest := digestByte(55)
 	terms, ot := fixtureOriginTerms(f.h, f.a, policyDigest, dataDigest, cfg.exposedLevel)
+	if cfg.dangerousDecider {
+		decider := f.a.Public()
+		terms.Dangerous = record.Dangerous{Categories: []string{"destructive"}, Decider: &decider}
+	}
 	termsBytes, err := record.EncodeTerms(terms)
 	if err != nil {
 		t.Fatal(err)
@@ -307,8 +313,11 @@ func newFixture(t *testing.T, cfg fixtureCfg) *fixture {
 		accOfferTerms = *cfg.acceptanceOfferTerms
 	}
 	cond := record.AcceptanceCondition{Name: "c1", Value: cfg.conditionValue, Mark: cfg.conditionMark}
-	claim := &record.Claim{
-		Role: "analyst", Conditions: []record.AcceptanceCondition{{Name: "c1", Value: []byte("v1"), Mark: 2}}, Kind: 1,
+	var claim *record.Claim
+	if !cfg.omitClaim {
+		claim = &record.Claim{
+			Role: "analyst", Conditions: []record.AcceptanceCondition{{Name: "c1", Value: []byte("v1"), Mark: 2}}, Kind: 1,
+		}
 	}
 	checking := byte(1)
 	prevAcc := [][32]byte{offerDig, originDig}
@@ -516,6 +525,35 @@ func TestM4FailConditionMark(t *testing.T) {
 	acc := firstAcceptance(t, itemReport(t, res))
 	if v := checkValue(acc, "M-4"); v != "fail" {
 		t.Fatalf("M-4 = %s", v)
+	}
+}
+
+func TestM4ClaimThresholdUsesOriginFloorPredicate(t *testing.T) {
+	// Grade text "G1" with an envelope and no dangerous person decider is not
+	// below G3: the claim record is not required (terms 8 grade is ignored).
+	f := newFixture(t, fixtureCfg{omitClaim: true})
+	res := runCheck(t, f, Options{})
+	if res.ExitCode != 0 {
+		t.Fatalf("exit %d: %s", res.ExitCode, res.JSON)
+	}
+	acc := firstAcceptance(t, itemReport(t, res))
+	if v := checkValue(acc, "M-4"); v != "pass" {
+		t.Fatalf("M-4 = %s: %s", v, res.JSON)
+	}
+	if acc["verdict"] != "accepted" {
+		t.Fatalf("verdict %v: %s", acc["verdict"], res.JSON)
+	}
+
+	// Below G3 (dangerous category with a person decider) the claim record
+	// is required, even with grade text "G1".
+	f2 := newFixture(t, fixtureCfg{omitClaim: true, dangerousDecider: true})
+	res2 := runCheck(t, f2, Options{})
+	acc2 := firstAcceptance(t, itemReport(t, res2))
+	if v := checkValue(acc2, "M-4"); v != "fail" {
+		t.Fatalf("below-G3 M-4 = %s: %s", v, res2.JSON)
+	}
+	if got := checkReason(acc2, "M-4"); got != "M-4/claim-missing" {
+		t.Fatalf("below-G3 M-4 reason = %s", got)
 	}
 }
 
